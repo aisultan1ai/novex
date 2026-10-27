@@ -101,9 +101,21 @@ export default function Navbar() {
           <span>n<span style={{ color: "#22C9E0" }}>o</span>vex</span>
         </Link>
 
-        {/* Desktop nav links */}
+        {/* Desktop nav links — absolutely centered so правая группа (LocaleSwitcher + auth)
+            не сдвигает вкладки от центра header. */}
         {!isMobile && (
-          <nav style={{ display: "flex", gap: 30, height: 64, alignItems: "stretch" }}>
+          <nav
+            style={{
+              position: "absolute",
+              left: "50%",
+              top: 0,
+              transform: "translateX(-50%)",
+              display: "flex",
+              gap: 30,
+              height: 64,
+              alignItems: "stretch",
+            }}
+          >
             {NAV_LINKS.map(({ key, href }) => {
               const active =
                 href === "/" ? pathname === "/" : pathname.startsWith(href);
