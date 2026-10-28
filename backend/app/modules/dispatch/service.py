@@ -668,6 +668,11 @@ class DispatchWorker:
                 if rq:
                     urgency_guid = rq.urgency_guid
             order_data = _build_api_order_data(order, creds=api_creds, urgency_guid=urgency_guid)
+            # «Несколько отправлений»: накладная в общем заказе на забор пакета (CSE).
+            from app.modules.batches.pickup import ensure_group_pickup
+            parent_order = ensure_group_pickup(db, order, api_creds, order_data)
+            if parent_order:
+                order_data["parent_order_number"] = parent_order
             t0 = time.monotonic()
             try:
                 result = get_gateway_client().create_invoice(carrier_code, order_data, api_creds)

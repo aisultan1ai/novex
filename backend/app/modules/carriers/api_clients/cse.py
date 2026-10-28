@@ -63,6 +63,20 @@ def _clear_cargo_type_cache() -> None:
 # XML helpers (also imported by tariff_engine for async calls)
 # ---------------------------------------------------------------------------
 
+# CSE numbering: an Order («Заказ», SaveDocuments / IsDistribution) looks like
+# "666-0000071340" (two segments), a Waybill («Накладная», SaveWaybillOffice)
+# like "666-0017870-00054505" (three segments). Tracking / GetFormsForDocuments
+# / DeleteDocuments need the matching DocumentType, otherwise CSE answers
+# 04020 «документ не найден» (checked on lk-test.cse.ru, 2026-10-28). The
+# number shape only picks which type to try first — on 04020 we try the other.
+_CSE_NOT_FOUND_CODES = frozenset({"04020"})
+
+
+def _doc_types_for(number: str) -> tuple[str, str]:
+    """("Waybill", "Order") for a three-segment number, ("Order", "Waybill") otherwise."""
+    return ("Waybill", "Order") if (number or "").count("-") >= 2 else ("Order", "Waybill")
+
+
 def _prop(key: str, value: str) -> str:
     """Build a <m:Properties> element with string ValueType."""
     return (
@@ -742,45 +756,55 @@ class CSEAPIClient(CarrierAPIClient):
         contact: str,
         phone: str,
         creds: dict,
+        *,
+        document_type: str | None = None,
     ) -> bool:
-        """Cancel an Order. Returns True on success.
+        """Cancel a CSE document (Waybill or Order). Returns True on success.
 
         Per CSE Web API docs (DeleteDocuments, pages 230–233): parameters live
         inside a <m:List Key="parameters"> wrapper with <m:Properties> children
-        for DocumentType/Number/Reason/ClientContact/Phone. DocumentType is
-        "Order" or "Waybill"; SaveWaybillOffice yields an Order number.
+        for DocumentType/Number/Reason/ClientContact/Phone.
+
+        SaveWaybillOffice returns a Waybill number; a distribution order
+        (SaveDocuments) — an Order number. Without ``document_type`` the type
+        is guessed from the number shape and the other one is tried on 04020.
+        A child waybill of a distribution order can't be cancelled alone: CSE
+        answers «Для данной накладной необходимо отменить заказ …» → False.
         """
-        inner = (
-            self._auth(creds)
-            + "<m:parameters>"
-            + "<m:Key>parameters</m:Key>"
-            + "<m:List>"
-            + "<m:Key>parameters</m:Key>"
-            + _prop("DocumentType", "Order")
-            + _prop("Number", _esc(waybill_number))
-            + _prop("Reason", _esc(reason))
-            + _prop("ClientContact", _esc(contact))
-            + _prop("Phone", _esc(phone))
-            + "</m:List>"
-            + "</m:parameters>"
-        )
-        try:
-            ret = self._post("DeleteDocuments", inner, creds)
-            # Response: <m:return><m:List><m:Properties>...</m:Properties>...
+        doc_types = (document_type,) if document_type else _doc_types_for(waybill_number)
+        for doc_type in doc_types:
+            inner = (
+                self._auth(creds)
+                + "<m:parameters>"
+                + "<m:Key>parameters</m:Key>"
+                + "<m:List>"
+                + "<m:Key>parameters</m:Key>"
+                + _prop("DocumentType", doc_type)
+                + _prop("Number", _esc(waybill_number))
+                + _prop("Reason", _esc(reason))
+                + _prop("ClientContact", _esc(contact))
+                + _prop("Phone", _esc(phone))
+                + "</m:List>"
+                + "</m:parameters>"
+            )
+            try:
+                ret = self._post("DeleteDocuments", inner, creds)
+            except Exception as exc:
+                logger.warning("CSE delete_document failed (waybill=%s): %s", waybill_number, exc)
+                return False
             # An Error=true Properties block signals failure.
-            for list_item in list_items(ret):
-                for prop in props_of(list_item):
-                    key_el = prop.find(f"{_NM}Key")
-                    val_el = prop.find(f"{_NM}Value")
-                    if key_el is None or val_el is None:
-                        continue
-                    if (key_el.text or "").strip() == "Error":
-                        if (val_el.text or "").strip().lower() in ("true", "1"):
-                            return False
-            return True
-        except Exception as exc:
-            logger.warning("CSE delete_document failed (waybill=%s): %s", waybill_number, exc)
+            err = self._extract_cse_error(ret)
+            if err is None:
+                return True
+            if err[0] in _CSE_NOT_FOUND_CODES:
+                continue
+            logger.warning(
+                "CSE DeleteDocuments refused (waybill=%s type=%s): %s %s",
+                waybill_number, doc_type, err[0], err[1],
+            )
             return False
+        logger.warning("CSE DeleteDocuments: document not found (waybill=%s types=%s)", waybill_number, doc_types)
+        return False
 
     # ── SaveDocuments (pickup / вызов курьера) ───────────────────────────────
 
@@ -933,6 +957,95 @@ class CSEAPIClient(CarrierAPIClient):
 
         raise RuntimeError("CSE: SaveDocuments returned no document number")
 
+    def _default_shipping_method_guid(self, creds: dict) -> str:
+        """GUID способа доставки с Default=true («курьерская»); "" если не удалось."""
+        try:
+            ret = self._post("GetReferenceData", self._auth(creds) + _ref_params("ShippingMethods"), creds)
+        except Exception as exc:
+            logger.warning("CSE: ShippingMethods unavailable (%s)", exc)
+            return ""
+        for item in list_items(ret):
+            if fields_of(item).get("Default") is True:
+                return find_text(item, "Key")
+        return ""
+
+    def create_pickup_group(self, group: dict, creds: dict) -> str:
+        """Общий заказ на забор (заказ-рассылка, SaveDocuments + IsDistribution).
+
+        Накладные пакета затем создаются через SaveWaybillOffice с
+        ``parent_order_number`` = возвращённый номер — CSE привязывает их к
+        этому заказу (видно в Tracking заказа, таблица Waybills). Проверено на
+        тестовом контуре 2026-10-28. Формат — Key/Fields, как в документации
+        SaveDocuments (типизированный OrderData, как в create_pickup_request,
+        тут не подходит).
+
+        ``group`` keys:
+            sender          — dict: full_name, company, phone, geography_guid, address
+            take_date       — ISO datetime начала окна забора
+            take_date_of    — ISO datetime конца окна забора
+            urgency_guid    — срочность (как у накладных пакета)
+            weight_kg       — общий вес
+            places          — общее число мест
+            comment         — примечание для курьера
+            cargo_type_guid — тип груза (по умолчанию как у накладных)
+
+        Returns the CSE Order number (вида "666-0000071340").
+        """
+        sender = group.get("sender") or {}
+        cargo_type_guid = group.get("cargo_type_guid") or self._cargo_type_guid(creds)
+        shipping_method = self._default_shipping_method_guid(creds)
+
+        def field(key: str, value, vtype: str = "string") -> str:
+            return (
+                f"<m:Fields><m:Key>{key}</m:Key><m:Value>{_esc(str(value))}</m:Value>"
+                f"<m:ValueType>{vtype}</m:ValueType></m:Fields>"
+            )
+
+        fields = [
+            field("TakeDate", group["take_date"], "dateTime"),
+            field("TakeDateOf", group["take_date_of"], "dateTime"),
+        ]
+        if group.get("comment"):
+            fields.append(field("Comment", group["comment"]))
+        fields += [
+            field("Sender", (sender.get("company") or "").strip() or sender.get("full_name", "")),
+            field("SenderGeography", sender.get("geography_guid") or sender.get("city", "")),
+            field("SenderAddress", sender.get("address", "")),
+            field("SenderPhone", sender.get("phone", "")),
+            field("IsDistribution", "true", "boolean"),
+        ]
+        if group.get("urgency_guid"):
+            fields.append(field("Urgency", group["urgency_guid"]))
+        # Плательщик / оплата — как у накладных (TypeOfPayer=0 заказчик, безнал).
+        fields += [field("Payer", "0"), field("PaymentMethod", "1")]
+        if shipping_method:
+            fields.append(field("ShippingMethod", shipping_method))
+        if cargo_type_guid:
+            fields.append(field("TypeOfCargo", cargo_type_guid))
+        fields += [
+            field("Weight", round(float(group.get("weight_kg") or 0), 3), "float"),
+            field("CargoPackageQty", int(group.get("places") or 1), "int"),
+            field("CargoDescription", group.get("description") or "Посылки"),
+        ]
+        inner = (
+            self._auth(creds)
+            + "<m:data><m:Key>Orders</m:Key><m:List><m:Key>Order</m:Key>"
+            + "".join(fields)
+            + "</m:List></m:data>"
+            + "<m:parameters><m:Key>Parameters</m:Key>"
+            + _list_item("DocumentType", "order")
+            + "</m:parameters>"
+        )
+        ret = self._post("SaveDocuments", inner, creds)
+        err = self._extract_cse_error(ret)
+        if err is not None:
+            raise RuntimeError(f"CSE SaveDocuments (pickup group) error: code={err[0]} info={err[1]!r}")
+        for item in list_items(ret):
+            for prop in props_of(item):
+                if find_text(prop, "Key") == "Number" and find_text(prop, "Value"):
+                    return find_text(prop, "Value")
+        raise RuntimeError("CSE: SaveDocuments (pickup group) returned no order number")
+
     # ── GetFormsForDocuments ──────────────────────────────────────────────────
 
     _DEFAULT_PRINT_FORM_NAME = "Универсальная печатная форма документа ЗАКАЗ"
@@ -1053,43 +1166,53 @@ class CSEAPIClient(CarrierAPIClient):
         return None, None, None, resp.text
 
     def get_print_form(self, waybill_number: str, creds: dict) -> bytes:
-        """Download PDF print form of an Order. Returns raw PDF bytes.
+        """Download PDF print form of a Waybill or Order. Returns raw PDF bytes.
 
         Per CSE Web API docs (GetFormsForDocuments, pages 189–195):
           - <m:parameters> children are <m:List> (Key/Value/ValueType), NOT
             <m:Properties>. Using Properties here silently returns no BData.
-          - DocumentType is "order" (the object SaveWaybillOffice produced) or
-            "waybill" (an internal delivery leg). For customer print forms we
-            want the Order document.
+          - DocumentType must match the number: SaveWaybillOffice returns a
+            Waybill number, a distribution order — an Order number. The wrong
+            type answers 04020, so we try the type guessed from the number
+            shape first and the other one after a 04020.
           - Error envelope (page 12): Properties[Error=true] with nested
             List[Description=<ErrorCodes GUID or text>].
 
-        Strategy: try with a specific print-form Name (canonical customer form).
-        If CSE responds with an Error (typical case: form not attached to the
-        account, common in test env), retry once without Name so CSE serves
-        the account's default form.
+        Strategy per type: try with a specific print-form Name (canonical
+        customer form). If CSE responds with an Error (typical case: form not
+        attached to the account, common in test env), retry once without Name
+        so CSE serves the account's default form.
         """
-        pdf, err_code, err_info, raw = self._call_print_form(
-            waybill_number, creds, form_name=self._DEFAULT_PRINT_FORM_NAME
-        )
-        if pdf is not None:
-            return pdf
-
-        if err_code is not None:
+        err_code = err_info = None
+        raw = ""
+        for doc_type in _doc_types_for(waybill_number):
+            pdf, err_code, err_info, raw = self._call_print_form(
+                waybill_number, creds, form_name=self._DEFAULT_PRINT_FORM_NAME,
+                document_type=doc_type.lower(),
+            )
+            if pdf is not None:
+                return pdf
+            if err_code is None:
+                # Empty envelope (no BData, no Error) — try the other type.
+                continue
             logger.warning(
-                "CSE GetFormsForDocuments returned Error for waybill=%s name=%r: code=%s info=%r; retrying without Name",
-                waybill_number, self._DEFAULT_PRINT_FORM_NAME, err_code, err_info,
+                "CSE GetFormsForDocuments returned Error for waybill=%s type=%s name=%r: "
+                "code=%s info=%r; retrying without Name",
+                waybill_number, doc_type, self._DEFAULT_PRINT_FORM_NAME, err_code, err_info,
             )
             pdf2, err_code2, err_info2, raw2 = self._call_print_form(
-                waybill_number, creds, form_name=None
+                waybill_number, creds, form_name=None, document_type=doc_type.lower(),
             )
             if pdf2 is not None:
                 return pdf2
-            snippet = mask_pii_text(raw2 or raw)[:3000]
-            reason = (
-                f"code={err_code2 or err_code}"
-                + (f" info={err_info2 or err_info!r}" if (err_info2 or err_info) else "")
-            )
+            err_code, err_info, raw = err_code2 or err_code, err_info2 or err_info, raw2 or raw
+            if err_code in _CSE_NOT_FOUND_CODES:
+                continue
+            break
+
+        if err_code is not None:
+            snippet = mask_pii_text(raw or "")[:3000]
+            reason = f"code={err_code}" + (f" info={err_info!r}" if err_info else "")
             logger.error(
                 "CSE GetFormsForDocuments fallback also failed for waybill=%s (%s); response: %s",
                 waybill_number, reason, snippet,
@@ -1403,38 +1526,52 @@ class CSEAPIClient(CarrierAPIClient):
             if client_number and client_number != waybill_number
             else ""
         )
-        inner = (
-            self._auth(creds)
-            + "<m:documents>"
-            + "<m:Key>Documents</m:Key>"
-            + "<m:Properties>"
-            + "<m:Key>DocumentType</m:Key>"
-            + "<m:Value>Order</m:Value>"
-            + "<m:ValueType>string</m:ValueType>"
-            + "</m:Properties>"
-            + "<m:Properties>"
-            + "<m:Key>OnlySelectedType</m:Key>"
-            + "<m:Value>true</m:Value>"
-            + "<m:ValueType>boolean</m:ValueType>"
-            + "</m:Properties>"
-            + f"<m:List><m:Key>{_esc(waybill_number)}</m:Key></m:List>"
-            + client_key_xml
-            + "</m:documents>"
-            + "<m:parameters><m:Key>Parameters</m:Key></m:parameters>"
-        )
-        ret = self._post("Tracking", inner, creds)
 
         events: list[dict] = []
-        for doc_item in list_items(ret):
-            # 1) Order-level events: direct <m:List> children of the document.
-            for status_item in list_items(doc_item):
-                events.extend(_tracking_events_from(status_item))
+        for doc_type in _doc_types_for(waybill_number):
+            inner = (
+                self._auth(creds)
+                + "<m:documents>"
+                + "<m:Key>Documents</m:Key>"
+                + "<m:Properties>"
+                + "<m:Key>DocumentType</m:Key>"
+                + f"<m:Value>{doc_type}</m:Value>"
+                + "<m:ValueType>string</m:ValueType>"
+                + "</m:Properties>"
+                + "<m:Properties>"
+                + "<m:Key>OnlySelectedType</m:Key>"
+                + "<m:Value>true</m:Value>"
+                + "<m:ValueType>boolean</m:ValueType>"
+                + "</m:Properties>"
+                + f"<m:List><m:Key>{_esc(waybill_number)}</m:Key></m:List>"
+                + client_key_xml
+                + "</m:documents>"
+                + "<m:parameters><m:Key>Parameters</m:Key></m:parameters>"
+            )
+            ret = self._post("Tracking", inner, creds)
 
-            # 2) Waybill-level events: inside <m:Tables Key="Waybills">/<m:List>.
-            for tables_el in doc_item.findall(f"{_NM}Tables"):
-                for waybill_item in list_items(tables_el):
-                    for status_item in list_items(waybill_item):
-                        events.extend(_tracking_events_from(status_item))
+            number_not_found = False
+            for doc_item in list_items(ret):
+                # A per-number error (04020 = wrong DocumentType / unknown
+                # number) comes back as Properties[Error=true] in the document.
+                err = self._extract_cse_error(doc_item)
+                if err is not None:
+                    if find_text(doc_item, "Key") == waybill_number and err[0] in _CSE_NOT_FOUND_CODES:
+                        number_not_found = True
+                    continue
+
+                # 1) Document-level events: direct <m:List> children.
+                for status_item in list_items(doc_item):
+                    events.extend(_tracking_events_from(status_item))
+
+                # 2) Waybill-level events: inside <m:Tables Key="Waybills">/<m:List>.
+                for tables_el in doc_item.findall(f"{_NM}Tables"):
+                    for waybill_item in list_items(tables_el):
+                        for status_item in list_items(waybill_item):
+                            events.extend(_tracking_events_from(status_item))
+
+            if not number_not_found:
+                break
 
         # Dedup by (guid, occurred_at) — the same physical event can appear
         # under both the CSE waybill number lookup AND the ClientNumber lookup.
@@ -1576,6 +1713,16 @@ class CSEAPIClient(CarrierAPIClient):
         take_date = order_data.get("take_date", date.today().isoformat())
         if "T" not in take_date:
             take_date += "T09:00:00"
+
+        # Накладная в общем заказе на забор (create_pickup_group): основание —
+        # заказ-рассылка, курьер приезжает один раз на весь пакет. По WSDL
+        # оба поля идут после DeliveryOfCargo и до AdditionalServices.
+        parent_order = order_data.get("parent_order_number") or ""
+        parent_xml = (
+            "<m:TypeOfParentForWaybill>order</m:TypeOfParentForWaybill>"
+            f"<m:ParentOrderForWaybill>{_esc(parent_order)}</m:ParentOrderForWaybill>"
+            if parent_order else ""
+        )
 
         sender_geo = _esc(sender.get("geography_guid") or sender.get("city", ""))
         recipient_geo = _esc(recipient.get("geography_guid") or recipient.get("city", ""))
@@ -1847,6 +1994,7 @@ class CSEAPIClient(CarrierAPIClient):
             f"<m:WayOfPayment>{way_of_payment}</m:WayOfPayment>"
             + comment_xml +
             f"<m:DeliveryOfCargo>{_esc(cse_delivery)}</m:DeliveryOfCargo>"
+            + parent_xml
             + additional_services_xml +
             "</m:OrderData>"
             "<m:Office/>"

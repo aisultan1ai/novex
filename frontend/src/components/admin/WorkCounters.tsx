@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { getWorkCounters, type WorkCounters as Counters } from "@/lib/api/admin";
 import { useIsMobile } from "@/hooks/use-is-mobile";
+import { useVisiblePolling } from "@/hooks/use-visible-polling";
 import { Link } from "@/i18n/navigation";
 
 interface RowDef {
@@ -25,6 +26,7 @@ const ROWS: RowDef[] = [
   { key: "dispatch_failed",      label: "dispatch_failed",      hint: "dispatch_failed",      href: "/dashboard/admin/orders?status=dispatch_failed" },
   { key: "orphan_waybills",      label: "orphan_waybills",      hint: "orphan_waybills",      href: "/dashboard/admin/orders?orphan=1",  hideWhenZero: true },
   { key: "stuck_dispatch_jobs",  label: "stuck_dispatch_jobs",  hint: "stuck_dispatch_jobs",  href: "/dashboard/admin/dispatch-queue",   hideWhenZero: true },
+  { key: "tariff_requests_pending", label: "tariff_requests_pending", hint: "tariff_requests_pending", href: "/dashboard/admin/carriers", hideWhenZero: true },
 ];
 
 const NAVY = "#0B2545";
@@ -38,17 +40,18 @@ export default function WorkCounters() {
   const [counters, setCounters] = useState<Counters | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    const load = () =>
+  const aliveRef = useRef(true);
+  useEffect(() => () => { aliveRef.current = false; }, []);
+  // Keep the desk fresh while it is open — a new proof shows up without a reload.
+  // Hidden tab → no polling; coming back refreshes at once.
+  useVisiblePolling(
+    () =>
       getWorkCounters()
-        .then((c) => { if (alive) { setCounters(c); setError(null); } })
-        .catch((e: Error) => { if (alive) setError(e.message); });
-    void load();
-    // Keep the desk fresh while it is open — a new proof shows up without a reload.
-    const t = setInterval(load, 60_000);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
+        .then((c) => { if (aliveRef.current) { setCounters(c); setError(null); } })
+        .catch((e: Error) => { if (aliveRef.current) setError(e.message); }),
+    60_000,
+    { immediate: true },
+  );
 
   const rows = ROWS.filter((r) => !r.hideWhenZero || (counters?.[r.key] ?? 0) > 0);
   const columns = isMobile ? 1 : 2;

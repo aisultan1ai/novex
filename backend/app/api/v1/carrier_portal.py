@@ -272,7 +272,7 @@ def list_own_services(
     return [_service_dict(s) for s in services]
 
 
-@router.get("/services/{service_id}/rates", summary="Тарифная сетка услуги (read-only)")
+@router.get("/services/{service_id}/rates", summary="Действующая тарифная сетка услуги (read-only)")
 def list_own_rates(
     service_id: int,
     page: int = Query(default=1, ge=1),
@@ -284,9 +284,13 @@ def list_own_rates(
     if not service or service.carrier_id != carrier_id:
         raise HTTPException(404, "Услуга не найдена")
 
+    from app.modules.carriers.tariff_grids import kz_today, rate_in_force
+
+    # Только сетка, действующая сегодня: старые версии и запланированные заявкой
+    # на будущую дату здесь не показываем (будущая видна в «Моих заявках»).
     base = (
         select(CarrierTariffRate)
-        .where(CarrierTariffRate.service_id == service_id)
+        .where(CarrierTariffRate.service_id == service_id, rate_in_force(kz_today()))
         .order_by(CarrierTariffRate.zone, CarrierTariffRate.weight_from_kg)
     )
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
@@ -782,7 +786,7 @@ def reject_order(
 
 
 @router.post("/orders/{order_id}/pod", summary="Загрузить подтверждение доставки (POD)")
-async def upload_pod(
+def upload_pod(
     order_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -797,7 +801,7 @@ async def upload_pod(
 
     if file.size is not None and file.size > MAX_FILE_SIZE:
         raise HTTPException(status_code=413, detail=f"Файл слишком большой (максимум {MAX_FILE_SIZE // (1024 * 1024)} МБ)")  # noqa: E501
-    file_data = await file.read()
+    file_data = file.file.read()
     if len(file_data) > MAX_FILE_SIZE:
         raise HTTPException(status_code=413, detail=f"Файл слишком большой (максимум {MAX_FILE_SIZE // (1024 * 1024)} МБ)")  # noqa: E501
     mime_type = file.content_type or "application/octet-stream"

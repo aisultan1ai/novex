@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.common.status_machine import can_transition
 from app.core.i18n import translate
 from app.core.db import get_db
-from app.core.dependencies import get_current_user_id, require_verified_email
+from app.core.dependencies import get_current_user_id, get_raw_body, require_verified_email
 from app.core.exceptions import NotFoundError, ValidationError
 from app.core.limiter import limiter
 from app.core.storage import MAX_FILE_SIZE, get_storage
@@ -110,7 +110,7 @@ def initiate_bank_transfer(
     summary="Загрузить чек оплаты",
 )
 @limiter.limit("5/minute")
-async def upload_payment_proof(
+def upload_payment_proof(
     request: Request,
     draft_id: int,
     payment_id: int = Form(...),
@@ -135,7 +135,7 @@ async def upload_payment_proof(
 
     if file.size is not None and file.size > MAX_FILE_SIZE:
         raise HTTPException(status_code=413, detail=f"Файл слишком большой (максимум {MAX_FILE_SIZE // (1024 * 1024)} МБ)")  # noqa: E501
-    file_data = await file.read()
+    file_data = file.file.read()
     if len(file_data) > MAX_FILE_SIZE:
         raise HTTPException(status_code=413, detail=f"Файл слишком большой (максимум {MAX_FILE_SIZE // (1024 * 1024)} МБ)")  # noqa: E501
     mime_type = file.content_type or "application/octet-stream"
@@ -240,7 +240,11 @@ def _build_kaspi_provider():
     status_code=200,
     include_in_schema=False,
 )
-async def kaspi_webhook(request: Request, db: Session = Depends(get_db)) -> dict:
+def kaspi_webhook(
+    request: Request,
+    raw_body: bytes = Depends(get_raw_body),
+    db: Session = Depends(get_db),
+) -> dict:
     from sqlalchemy import text as _text
 
     from app.core.config import get_settings
@@ -249,7 +253,6 @@ async def kaspi_webhook(request: Request, db: Session = Depends(get_db)) -> dict
     if settings.is_production and not settings.kaspi_merchant_id:
         raise HTTPException(status_code=403, detail="Kaspi integration is not active")
 
-    raw_body = await request.body()
     headers = dict(request.headers)
     kaspi = _build_kaspi_provider()
 

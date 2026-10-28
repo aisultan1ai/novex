@@ -164,6 +164,9 @@ export type OrderDraftResponse = {
   // rejected → сохраняем, чтобы клиент увидел комментарий перевозчика;
   // approved / api_cancelled - обычно уже order.status === 'cancelled'.
   cancellation_request?: CancellationRequestSnippet | null;
+
+  // Пакет с общим забором CSE: отмена до забора отменит и эти заказы.
+  group_pickup_order_ids?: number[];
 };
 
 export type CancellationRequestStatus = "pending" | "approved" | "api_cancelled" | "rejected";

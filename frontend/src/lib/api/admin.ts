@@ -85,6 +85,7 @@ export interface WorkCounters {
   cancellation_pending: number;
   orphan_waybills: number;
   stuck_dispatch_jobs: number;
+  tariff_requests_pending: number;
 }
 
 export const getWorkCounters = (): Promise<WorkCounters> => req("/admin/orders/counters");
@@ -115,7 +116,7 @@ export const getAdminCarrier = (id: number): Promise<AdminCarrierDetail> =>
   req(`/admin/carriers/${id}`);
 
 // notification_email: `null` - не менять; пустая строка - очистить; валидный email - задать.
-export const updateAdminCarrier = (id: number, body: { name?: string; description?: string; is_active?: boolean; notification_email?: string }): Promise<AdminCarrier> =>
+export const updateAdminCarrier = (id: number, body: { name?: string; description?: string; is_active?: boolean; notification_email?: string; batch_single_pickup?: boolean }): Promise<AdminCarrier> =>
   req(`/admin/carriers/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 
 // Services

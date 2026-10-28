@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { listCarrierRates, listCarrierServices } from "@/lib/api/carrier";
 import type { CarrierServiceItem, CarrierTariffRateItem } from "@/types/carrier";
 import { intlLocale } from "@/i18n/runtime";
+import CarrierTariffRequests from "@/components/tariffs/CarrierTariffRequests";
 
 export default function CarrierTariffsPage() {
   const t = useTranslations("carrier.tariffs");
@@ -143,6 +144,7 @@ export default function CarrierTariffsPage() {
             )}
           </div>
         )}
+        {selectedService && <CarrierTariffRequests serviceId={selectedService.id} serviceName={selectedService.name} />}
       </div>
     </div>
   );

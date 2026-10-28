@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.core.db import Base
+from app.modules.batches.models import OrderBatch
 from app.modules.cancellations.models import CancellationRequest
 from app.modules.carriers.models import (
     Carrier,
@@ -9,6 +10,7 @@ from app.modules.carriers.models import (
     CarrierTariffRate,
     CarrierZoneCity,
 )
+from app.modules.contracts.models import ContractCharge, ContractSettlement, CustomerContract
 from app.modules.dispatch.models import DispatchJob, OrderStatusHistory
 from app.modules.documents.models import Document
 from app.modules.identity.models import CustomerProfile, Role, User
@@ -22,10 +24,16 @@ from app.modules.payments.transaction_models import (
 )
 from app.modules.quotes.models import QuoteSession, RateQuote
 from app.modules.reviews.models import Review
+from app.modules.tariff_requests.models import TariffChangeRequest
 from app.modules.tracking.models import TrackingWebhookEvent
 
 __all__ = [
     "Base",
+    "OrderBatch",
+    "TariffChangeRequest",
+    "CustomerContract",
+    "ContractCharge",
+    "ContractSettlement",
     "Role",
     "User",
     "CustomerProfile",

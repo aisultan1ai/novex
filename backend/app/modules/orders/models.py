@@ -47,6 +47,10 @@ class OrderDraft(Base, TimestampMixin):
     )
 
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="draft", index=True)
+    # «Несколько отправлений»: заказ создан в пакете (оплачивается одним счётом).
+    batch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("order_batches.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     dispatch_error: Mapped[str | None] = mapped_column(String, nullable=True)
 
     call_before_delivery: Mapped[bool] = mapped_column(

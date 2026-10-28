@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.common.status_machine import can_transition
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.core.dependencies import get_raw_body
 from app.modules.carriers.integration_log import IntegrationLogRepository
 from app.modules.carriers.webhook_config import CarrierWebhookRepository
 from app.modules.dispatch.models import OrderStatusHistory
@@ -48,13 +49,13 @@ def _event_id_from_body(raw_body: bytes) -> str:
     status_code=200,
     include_in_schema=False,
 )
-async def carrier_tracking_webhook(
+def carrier_tracking_webhook(
     carrier_code: str,
     request: Request,
+    raw_body: bytes = Depends(get_raw_body),
     db: Session = Depends(get_db),
 ) -> dict:
     settings = get_settings()
-    raw_body = await request.body()
 
     cfg = _webhook_repo.get_by_carrier_code(db, carrier_code)
     if cfg is None:

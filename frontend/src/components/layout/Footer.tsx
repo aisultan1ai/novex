@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 
 import LocaleSwitcher from "@/components/layout/LocaleSwitcher";
-import { useIsMobile } from "@/hooks/use-is-mobile";
 import { CONTACTS, OFFICE_ADDRESS_IS_DEFAULT, phoneHref } from "@/lib/config/contacts";
 import { Link } from "@/i18n/navigation";
 
@@ -42,29 +41,23 @@ const FOOTER_COLS: { title: string; links: FooterLink[] }[] = [
 ];
 
 export default function Footer() {
-  const isMobile = useIsMobile();
   const t = useTranslations("footer");
 
+  // Вёрстку телефон/десктоп выбирает CSS (globals.css: .site-footer,
+  // .footer-grid, .footer-brand, .footer-bottom) — без перестройки после загрузки.
   return (
     <footer
+      className="site-footer"
       style={{
         background: "#0B2545",
         color: "#94A3B8",
-        padding: isMobile ? "40px 20px 24px" : "64px 48px 32px",
       }}
     >
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
         {/* Top row */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: isMobile ? "1fr 1fr" : "1.5fr 1fr 1fr 1fr",
-            gap: isMobile ? 32 : 48,
-            marginBottom: isMobile ? 36 : 48,
-          }}
-        >
+        <div className="footer-grid" style={{ display: "grid" }}>
           {/* Brand - spans both columns on mobile */}
-          <div style={isMobile ? { gridColumn: "1 / -1" } : {}}>
+          <div className="footer-brand">
             <Link
               href="/"
               aria-label={t("homeAria")}
@@ -168,11 +161,10 @@ export default function Footer() {
 
         {/* Bottom row */}
         <div
+          className="footer-bottom"
           style={{
             display: "flex",
-            flexDirection: isMobile ? "column" : "row",
             justifyContent: "space-between",
-            alignItems: isMobile ? "flex-start" : "center",
             gap: 12,
           }}
         >

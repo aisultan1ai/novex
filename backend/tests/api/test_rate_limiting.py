@@ -28,3 +28,23 @@ def test_login_rate_limit_429_on_11th_request(client):
     assert all(s == 401 for s in statuses[:10]), f"Expected 401s, got: {statuses[:10]}"
     # 11th request is rejected by the limiter before reaching the handler → 429
     assert statuses[10] == 429, f"Expected 429 on request 11, got: {statuses[10]}"
+
+
+def test_carrier_services_rate_limit_429_on_11th_request(client):
+    """Публичный /shipping/carrier-services: 10 запросов в минуту с IP, 11-й → 429.
+
+    get_client подменён (перевозчик «не поддерживается» → 404), поэтому
+    ни один запрос не уходит к настоящему API перевозчика.
+    """
+    with patch("app.modules.carriers.api_clients.registry.get_client", return_value=None):
+        statuses = [
+            client.get(
+                "/api/v1/shipping/carrier-services",
+                params={"carrier_code": "nope"},
+                headers={"X-Real-IP": "203.0.113.2"},
+            ).status_code
+            for _ in range(11)
+        ]
+
+    assert all(s == 404 for s in statuses[:10]), f"Expected 404s, got: {statuses[:10]}"
+    assert statuses[10] == 429, f"Expected 429 on request 11, got: {statuses[10]}"

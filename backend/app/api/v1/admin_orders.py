@@ -115,6 +115,7 @@ def get_work_counters(
     from app.common.time_utils import utcnow
     from app.modules.cancellations.models import CancellationRequest
     from app.modules.dispatch.models import DispatchJob, DispatchJobStatus
+    from app.modules.tariff_requests.service import TariffRequestsService
 
     def _count_orders(*statuses: str) -> int:
         return db.scalar(
@@ -137,6 +138,8 @@ def get_work_counters(
             select(func.count()).select_from(OrderDraft)
             .where(OrderDraft.orphan_waybill_number.is_not(None))
         ) or 0,
+        # Заявки перевозчиков на изменение тарифа, ждущие решения.
+        "tariff_requests_pending": TariffRequestsService().pending_count(db),
         "stuck_dispatch_jobs": db.scalar(
             select(func.count()).select_from(DispatchJob).where(
                 DispatchJob.status == DispatchJobStatus.PROCESSING,

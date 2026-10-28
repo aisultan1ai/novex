@@ -264,11 +264,23 @@ class OrdersService:
         # На detail-view отдаём последнюю заявку любого статуса — pending для
         # блока «ожидание», rejected — чтобы клиент увидел причину отказа.
         cr = CancellationRequestsRepository().get_latest_for_order(db, draft_id)
-        return self._build_order_draft_response(
+        response = self._build_order_draft_response(
             order_draft,
             tracking_number=shipment.tracking_number if shipment else None,
             cancellation_request=cr,
         )
+        from app.modules.batches.pickup import grouped_batch
+        group = grouped_batch(db, order_draft)
+        if group is not None:
+            response.group_pickup_order_ids = list(db.scalars(
+                _select(OrderDraft.id).where(
+                    OrderDraft.batch_id == group.id,
+                    OrderDraft.carrier_code_snapshot == order_draft.carrier_code_snapshot,
+                    OrderDraft.id != order_draft.id,
+                    OrderDraft.status != "cancelled",
+                ).order_by(OrderDraft.id)
+            ).all())
+        return response
 
     def list_order_drafts(
         self,
@@ -344,7 +356,10 @@ class OrdersService:
         *,
         user_id: int,
         draft_id: int,
+        recalc: bool = True,
     ) -> OrderDraftResponse:
+        """``recalc=False`` — без повторного пересчёта у перевозчика (пакетное
+        оформление: цена только что посчитана с теми же параметрами)."""
         order_draft = self.repository.get_order_draft_by_id(db, draft_id)
         if order_draft is None:
             raise NotFoundError("Заказ не найден.")
@@ -369,15 +384,15 @@ class OrdersService:
         declared_total = sum(
             float(p.declared_value or 0) for p in order_draft.packages
         )
-        recalc = self._run_cse_recalc(
+        recalc_result = self._run_cse_recalc(
             db, order_draft,
             delivery_type=order_draft.delivery_type,
             insurance=order_draft.insurance,
             declared_value=declared_total,
-        )
-        if recalc is not None:
+        ) if recalc else None
+        if recalc_result is not None:
             from decimal import Decimal
-            carrier_price, price, currency = recalc
+            carrier_price, price, currency = recalc_result
             old_price = order_draft.price_snapshot
             markup = (price - carrier_price).quantize(Decimal("0.01"))
             order_draft.carrier_price_snapshot = carrier_price
@@ -549,6 +564,7 @@ class OrdersService:
         user_id: int,
         draft_id: int,
         payload: UpdateShipmentDetailsRequest,
+        recalc: bool = True,
     ) -> OrderDraftResponse:
         order_draft = self.repository.get_order_draft_by_id(db, draft_id)
         if order_draft is None:
@@ -638,15 +654,16 @@ class OrdersService:
         # gates.
         db.flush()
         db.refresh(order_draft)
-        declared_total = sum(
-            float(pkg.declared_value or 0) for pkg in payload.packages
-        )
-        self._persist_recalc(
-            db, order_draft,
-            delivery_type=payload.delivery_type,
-            insurance=payload.insurance,
-            declared_value=declared_total,
-        )
+        if recalc:
+            declared_total = sum(
+                float(pkg.declared_value or 0) for pkg in payload.packages
+            )
+            self._persist_recalc(
+                db, order_draft,
+                delivery_type=payload.delivery_type,
+                insurance=payload.insurance,
+                declared_value=declared_total,
+            )
 
         self.repository.update_order_draft_status(
             db,
@@ -720,6 +737,14 @@ class OrdersService:
             )
         if payload.pickup_date < _date.today():
             raise ValidationError("Дата забора не может быть в прошлом")
+        from app.modules.batches.pickup import grouped_batch
+        if grouped_batch(db, order_draft) is not None:
+            # Накладная в общем заказе на забор: CSE не отменит её отдельно,
+            # а пересоздание вызвало бы второго курьера.
+            raise ValidationError(
+                "Заказ входит в пакет с общим забором — перенести забор можно только для всего "
+                "пакета, через поддержку"
+            )
 
         # Update local pickup fields first so the new dispatch attempt uses them.
         order_draft.pickup_requested = True

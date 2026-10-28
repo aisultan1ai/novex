@@ -7,6 +7,7 @@ import { createAdminCarrier, createCarrierAccount, listAdminCarriers, updateAdmi
 import type { AdminCarrier } from "@/types/admin";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { Link } from "@/i18n/navigation";
+import { adminListTariffRequests } from "@/lib/api/tariff_requests";
 
 const inp: React.CSSProperties = {
   border: "1px solid #E2E8EE", borderRadius: 10, padding: "10px 14px",
@@ -33,6 +34,18 @@ export default function AdminCarriersPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const [togglingId, setTogglingId] = useState<number | null>(null);
+  // Перевозчики с заявками на тариф, ждущими решения: carrier_id → количество.
+  const [pendingByCarrier, setPendingByCarrier] = useState<Record<number, number>>({});
+
+  useEffect(() => {
+    adminListTariffRequests({ status: "pending" })
+      .then((list) => {
+        const m: Record<number, number> = {};
+        for (const r of list) m[r.carrier_id] = (m[r.carrier_id] ?? 0) + 1;
+        setPendingByCarrier(m);
+      })
+      .catch(() => setPendingByCarrier({}));
+  }, []);
 
   function load() {
     setIsLoading(true);
@@ -209,6 +222,14 @@ export default function AdminCarriersPage() {
                     <span style={{ padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 600, background: carrier.is_active ? "#dcfce7" : "#f1f5f9", color: carrier.is_active ? "#166534" : "#94a3b8" }}>
                       {carrier.is_active ? t("active") : t("inactive")}
                     </span>
+                    {!!pendingByCarrier[carrier.id] && (
+                      <Link
+                        href={`/dashboard/admin/carriers/${carrier.id}/tariff-requests`}
+                        style={{ padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: "#FEF3C7", color: "#92400E", textDecoration: "none" }}
+                      >
+                        {t("tariffRequestBadge", { n: pendingByCarrier[carrier.id] })}
+                      </Link>
+                    )}
                   </div>
                   {carrier.description && <div style={{ fontSize: 13, color: "#64748b", marginTop: 4 }}>{carrier.description}</div>}
                 </div>

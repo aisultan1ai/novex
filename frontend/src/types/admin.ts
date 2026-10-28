@@ -87,6 +87,9 @@ export interface AdminCarrier {
   description: string | null;
   is_active: boolean;
   notification_email: string | null;
+  // «Несколько отправлений»: один забор на весь пакет (сейчас только CSE).
+  batch_single_pickup: boolean;
+  batch_single_pickup_supported: boolean;
 }
 
 export interface AdminCarrierDetail extends AdminCarrier {

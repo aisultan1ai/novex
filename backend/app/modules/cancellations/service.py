@@ -515,6 +515,13 @@ class CancellationRequestsService:
             invoice_id = shipment.carrier_tracking_number or shipment.tracking_number
         if not invoice_id:
             return False, "invoice_id_missing"
+        # Накладная в общем заказе на забор пакета: CSE отменяет только заказ
+        # целиком (вместе со всеми накладными пакета) — _finalize_cancellation
+        # затем отменит в Novex остальные заказы пакета.
+        from app.modules.batches.pickup import grouped_batch
+        group = grouped_batch(db, order)
+        if group is not None:
+            invoice_id = group.carrier_pickup_number
 
         creds = CarrierAPICredentialsRepository().get_by_carrier_code(
             db, order.carrier_code_snapshot
@@ -615,9 +622,14 @@ class CancellationRequestsService:
         actor_user_id: int,
         source: str,
         notify_admins: bool = True,
+        with_group: bool = True,
     ) -> None:
         """Переводит заказ в cancelled + история + tracking event + сторно
         комиссии + refund_pending на платежах + уведомление админам.
+
+        Заказ из пакета с общим забором CSE (batches.pickup): отменяется весь
+        общий заказ у CSE, поэтому в Novex отменяются и остальные CSE-заказы
+        пакета (``with_group=False`` — для них самих, без повторного каскада).
 
         НЕ коммитит — вызывающий обязан сделать db.commit().
         """
@@ -643,6 +655,14 @@ class CancellationRequestsService:
             raise ValidationError(
                 f"Переход из статуса «{old_status}» в «cancelled» не разрешён"
             )
+
+        group_siblings_to_cancel: list = []
+        group = None
+        if with_group:
+            from app.modules.batches.pickup import group_siblings, grouped_batch
+            group = grouped_batch(db, order)
+            if group is not None:
+                group_siblings_to_cancel = group_siblings(db, group, order, _CANCELLABLE_STATUSES)
 
         # 1) Гасим очередь диспатча — иначе воркер может выстрелить после отмены.
         if old_status in (
@@ -703,6 +723,34 @@ class CancellationRequestsService:
                 comment=f"Отмена: {reason}",
             ))
             tx.status = TxStatus.REFUND_PENDING
+
+        # 4b) Заказ по договору: неоплаченное начисление аннулируется,
+        # уже оплаченное (долг закрыт) — к возврату.
+        from app.modules.contracts.service import ContractsService
+        ContractsService().on_order_cancelled(db, order.id)
+
+        # 4c) Общий забор пакета отменён у CSE целиком — отменяем остальные
+        # его заказы (у каждого свой возврат и своя история).
+        if group is not None:
+            from app.modules.batches.pickup import PICKUP_CANCELLED
+            for sibling in group_siblings_to_cancel:
+                self._finalize_cancellation(
+                    db,
+                    order=sibling,
+                    request=None,
+                    reason=f"Отменён вместе с заказом #{order.id}: общий забор пакета "
+                           f"{group.payment_reference} отменён у перевозчика",
+                    actor_user_id=actor_user_id,
+                    source="batch_pickup_cancel",
+                    notify_admins=False,
+                    with_group=False,
+                )
+            group.carrier_pickup_status = PICKUP_CANCELLED
+            if group_siblings_to_cancel:
+                reason = (
+                    f"{reason}. Вместе с ним отменены заказы пакета: "
+                    + ", ".join(f"#{o.id}" for o in group_siblings_to_cancel)
+                )
 
         # 5) In-app для админов — batch INSERT, чтобы не N запросов.
         admin_ids = db.scalars(

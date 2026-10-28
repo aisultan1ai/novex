@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,16 @@ from app.modules.identity.repository import IdentityRepository
 
 bearer_scheme = HTTPBearer(auto_error=False)
 identity_repository = IdentityRepository()
+
+
+async def get_raw_body(request: Request) -> bytes:
+    """Сырое тело запроса — для проверки HMAC-подписи вебхуков.
+
+    Читать тело можно только через await, поэтому это асинхронная
+    зависимость: сам обработчик остаётся обычным def и выполняется в пуле
+    потоков, а его синхронные запросы к БД не блокируют event loop.
+    """
+    return await request.body()
 
 
 def get_token_payload(

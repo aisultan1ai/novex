@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.redis import get_redis
 from app.modules.notifications.models import NotificationJob
+from app.modules.quotes.cleanup import purge_quote_sessions
 from app.modules.quotes.models import QuoteSession
 
 logger = logging.getLogger(__name__)
@@ -24,21 +25,24 @@ def run(db: Session) -> None:
         return
     try:
         now = datetime.utcnow()
-        _delete_expired_quote_sessions(db, now)
-        _delete_old_notification_jobs(db, now)
-        db.commit()
+        # Части независимы: ошибка в одной не должна откатывать другую.
+        for step in (_delete_expired_quote_sessions, _delete_old_notification_jobs):
+            try:
+                step(db, now)
+                db.commit()
+            except Exception:
+                db.rollback()
+                logger.exception("cleanup_expired_files: step %s failed", step.__name__)
     finally:
         r.delete(_LOCK_KEY)
 
 
 def _delete_expired_quote_sessions(db: Session, now: datetime) -> None:
-    result = db.execute(
-        delete(QuoteSession).where(
-            QuoteSession.expires_at.is_not(None),
-            QuoteSession.expires_at < now,
-        )
+    deleted = purge_quote_sessions(
+        db,
+        QuoteSession.expires_at.is_not(None),
+        QuoteSession.expires_at < now,
     )
-    deleted = result.rowcount  # type: ignore[attr-defined]
     if deleted:
         logger.info("cleanup_expired_files: removed %d expired quote sessions", deleted)
 

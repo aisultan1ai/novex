@@ -16,6 +16,13 @@ const ACTION_LABELS: Record<string, { label: string; color: string; bg: string }
   "user.create":          { label: "userCreate",          color: "#0B2545", bg: "#f8fafc" },
   "user.update":          { label: "userUpdate",          color: "#475569", bg: "#f8fafc" },
   "settings.update":      { label: "settingsUpdate",      color: "#92400e", bg: "#fffbeb" },
+  "contract.create":      { label: "contractCreate",      color: "#0B2545", bg: "#E6EEF7" },
+  "contract.update":      { label: "contractUpdate",      color: "#475569", bg: "#f8fafc" },
+  "contract.settle":      { label: "contractSettle",      color: "#15803d", bg: "#f0fdf4" },
+  "batch.approve":        { label: "batchApprove",        color: "#15803d", bg: "#f0fdf4" },
+  "batch.reject":         { label: "batchReject",         color: "#b91c1c", bg: "#fef2f2" },
+  "tariff_request.approve": { label: "tariffRequestApprove", color: "#15803d", bg: "#f0fdf4" },
+  "tariff_request.reject":  { label: "tariffRequestReject",  color: "#b91c1c", bg: "#fef2f2" },
 };
 
 const RESOURCE_LABELS: Record<string, string> = {
@@ -23,6 +30,10 @@ const RESOURCE_LABELS: Record<string, string> = {
   order:    "order",
   user:     "user",
   settings: "settings",
+  contract: "contract",
+  contract_settlement: "contractSettlement",
+  batch: "batch",
+  tariff_request: "tariffRequest",
 };
 
 const ALL_ACTIONS = Object.keys(ACTION_LABELS);

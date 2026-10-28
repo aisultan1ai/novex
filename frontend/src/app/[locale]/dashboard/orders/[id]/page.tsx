@@ -575,6 +575,11 @@ export default function OrderDetailPage() {
                 {t("cancelModal.paid")}
               </p>
             )}
+            {(order.group_pickup_order_ids?.length ?? 0) > 0 && (
+              <div role="alert" style={{ margin: "0 0 16px", padding: "10px 14px", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, fontSize: 13, color: "#92400E", lineHeight: 1.5 }}>
+                {t("cancelModal.groupPickup", { ids: (order.group_pickup_order_ids ?? []).map((id) => `#${id}`).join(", ") })}
+              </div>
+            )}
 
             <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>
               {t("cancelModal.reason")} <span style={{ color: "#ef4444" }}>*</span>

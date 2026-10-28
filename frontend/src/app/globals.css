@@ -178,6 +178,63 @@ h1, h2, h3,
   }
 }
 
+/* ── Адаптивная вёрстка публичных страниц (вместо useIsMobile) ──────────────
+   useIsMobile узнаёт ширину экрана только после загрузки JS: сервер отдаёт
+   десктопную вёрстку, и на телефоне она перестраивается уже на глазах (CLS).
+   Здесь вёрстку выбирает CSS ещё при первой отрисовке. Граница та же, что у
+   useIsMobile (640px). Свойства, которые меняются, задаются только здесь, а не
+   в inline-стилях — inline перебил бы класс. */
+.only-desktop { display: contents; }
+.only-mobile { display: none; }
+
+.site-header { padding: 0 48px; }
+
+.home-hero { padding: 88px 48px 96px; }
+.home-hero-title { font: 700 48px/1.12 'Space Grotesk Variable', 'Inter Variable', sans-serif; }
+.quote-card { padding: 36px; }
+.quote-row1 { grid-template-columns: 1fr 1fr 220px; }
+.quote-row2 { grid-template-columns: 1fr 1fr 1fr 1fr 1fr auto; }
+.quote-row2.is-document { grid-template-columns: 1fr 1fr auto; }
+/* Ряд формы выровнен по верху (ошибки под полями) — кнопку опускаем на высоту
+   подписи (13px + 6px) и ещё на 2px: кнопка 41px по центру поля 45px. */
+.quote-submit { margin-top: 21px; padding: 13px 24px; }
+
+.home-section { padding: 80px 48px; }
+.home-strip { padding: 56px 48px; }
+.how-grid { grid-template-columns: repeat(4, 1fr); }
+.why-grid { grid-template-columns: repeat(3, 1fr); }
+.faq-grid { grid-template-columns: 1fr 1.5fr; }
+
+.site-footer { padding: 64px 48px 32px; }
+.footer-grid { grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 48px; margin-bottom: 48px; }
+.footer-bottom { flex-direction: row; align-items: center; }
+
+@media (max-width: 639px) {
+  .only-desktop { display: none; }
+  .only-mobile { display: contents; }
+
+  .site-header { padding: 0 20px; }
+
+  .home-hero { padding: 56px 20px 64px; }
+  .home-hero-title { font-size: 32px; }
+  .quote-card { padding: 24px 20px; }
+  .quote-row1 { grid-template-columns: 1fr; }
+  .quote-row2,
+  .quote-row2.is-document { grid-template-columns: repeat(2, 1fr); }
+  .quote-submit { margin-top: 0; padding: 14px; grid-column: 1 / -1; }
+
+  .home-section { padding: 56px 20px; }
+  .home-strip { padding: 48px 20px; }
+  .how-grid { grid-template-columns: 1fr 1fr; }
+  .why-grid { grid-template-columns: 1fr; }
+  .faq-grid { grid-template-columns: 1fr; }
+
+  .site-footer { padding: 40px 20px 24px; }
+  .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; margin-bottom: 36px; }
+  .footer-brand { grid-column: 1 / -1; }
+  .footer-bottom { flex-direction: column; align-items: flex-start; }
+}
+
 /* ── Admin orders list (admin / operator) ─────────────────────────────────
    Desktop: 7-column table. Phone: each row becomes a 2-column card —
    #id | status · client | price · route | carrier · actions full width. */

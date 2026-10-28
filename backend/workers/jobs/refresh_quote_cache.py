@@ -3,10 +3,10 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.core.redis import get_redis
+from app.modules.quotes.cleanup import purge_quote_sessions
 from app.modules.quotes.models import QuoteSession
 
 logger = logging.getLogger(__name__)
@@ -33,13 +33,11 @@ def run(db: Session) -> None:
 
 def _delete_stale_sessions(db: Session) -> None:
     cutoff = datetime.utcnow() - timedelta(hours=_STALE_SESSION_HOURS)
-    result = db.execute(
-        delete(QuoteSession).where(
-            QuoteSession.expires_at.is_(None),
-            QuoteSession.created_at < cutoff,
-        )
+    deleted = purge_quote_sessions(
+        db,
+        QuoteSession.expires_at.is_(None),
+        QuoteSession.created_at < cutoff,
     )
-    deleted = result.rowcount  # type: ignore[attr-defined]
     if deleted:
         logger.info("refresh_quote_cache: removed %d stale quote sessions (no expires_at)", deleted)
 

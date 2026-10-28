@@ -146,6 +146,16 @@ class CarrierGatewayClient:
         self._raise_for_carrier_error(resp)
         return base64.b64decode(resp.json()["waybill_pdf_b64"])
 
+    def create_pickup_group(self, carrier_code: str, group: dict, creds: dict) -> str:
+        """Общий заказ на забор для пакета; возвращает номер заказа у перевозчика."""
+        resp = self._post_with_retry(
+            f"{self._base_url}/invoke/create-pickup-group",
+            json={"carrier_code": carrier_code, "group": group, "creds": creds},
+            timeout=_DISPATCH_TIMEOUT,
+        )
+        self._raise_for_carrier_error(resp)
+        return resp.json()["order_number"]
+
     def cancel_invoice(self, carrier_code: str, invoice_id: str, creds: dict) -> bool:
         resp = self._post_with_retry(
             f"{self._base_url}/invoke/cancel-invoice",

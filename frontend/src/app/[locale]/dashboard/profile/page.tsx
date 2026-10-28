@@ -8,6 +8,8 @@ import { useAuth } from "@/components/providers/auth-provider";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import { saveAuthSession } from "@/lib/auth/session";
 import { ApiError, changePassword, getProfile, updateProfile } from "@/lib/api/auth";
+import { getMyContract, type MyContract } from "@/lib/api/contracts";
+import { intlLocale } from "@/i18n/runtime";
 import type { ProfileResponse } from "@/types/auth";
 import { useRouter } from "@/i18n/navigation";
 
@@ -86,6 +88,13 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!authLoading && !isAuthenticated) router.push("/login");
   }, [isAuthenticated, authLoading, router]);
+
+  // Договор (оплата по договору) — включает админ; показываем номер и долг.
+  const [contract, setContract] = useState<MyContract | null>(null);
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    getMyContract().then((c) => setContract(c.contract ? c : null)).catch(() => setContract(null));
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -231,8 +240,18 @@ export default function ProfilePage() {
                 </div>
                 <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 8 }}>
                   ID: <span style={{ fontFamily: "monospace", color: "#475569", fontWeight: 600 }}>#{dp?.user_id}</span>
-                  {" · "}
-                  {enumLabel("billing", dp?.billing_mode)}
+                  {/* Раньше здесь был billing_mode — он ставится юрлицам автоматически
+                      и не означает договор. Показываем реальный договор, если он есть. */}
+                  {contract?.contract && (
+                    <>
+                      {" · "}
+                      {t("contract.line", {
+                        number: contract.contract.contract_number,
+                        debt: new Intl.NumberFormat(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(contract.debt)),
+                      })}
+                      {!contract.usable && ` · ${t("contract.inactive")}`}
+                    </>
+                  )}
                 </div>
               </div>
             </div>

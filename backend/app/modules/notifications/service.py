@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from sqlalchemy.orm import Session
 
@@ -11,6 +14,20 @@ from app.modules.notifications.schemas import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Пакетные операции с оплатой (20 заказов разом) не должны слать клиенту
+# 20 одинаковых уведомлений и писем — внутри quiet_order_notifications()
+# уведомления по отдельным заказам пропускаются, вызывающий шлёт одно общее.
+_quiet_order_notifications: ContextVar[bool] = ContextVar("quiet_order_notifications", default=False)
+
+
+@contextmanager
+def quiet_order_notifications() -> Iterator[None]:
+    token = _quiet_order_notifications.set(True)
+    try:
+        yield
+    finally:
+        _quiet_order_notifications.reset(token)
 
 _STATUS_TITLES: dict[str, str] = {
     "paid": "Оплата подтверждена",
@@ -83,6 +100,8 @@ class NotificationsService:
         reject_reason: str | None = None,
         tracking_number: str | None = None,
     ) -> None:
+        if _quiet_order_notifications.get():
+            return
         # Текст сразу на языке получателя (users.locale).
         kk = self.repo.user_locale(db, user_id) == "kk"
         if kk:

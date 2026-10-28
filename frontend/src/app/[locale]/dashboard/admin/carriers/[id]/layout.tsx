@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { getAdminCarrier } from "@/lib/api/admin";
+import { adminListTariffRequests } from "@/lib/api/tariff_requests";
 import type { AdminCarrierDetail } from "@/types/admin";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { Link, usePathname } from "@/i18n/navigation";
@@ -16,15 +17,28 @@ export default function CarrierDetailLayout({ children }: { children: ReactNode 
   const carrierId = Number(id);
   const pathname = usePathname();
   const [carrier, setCarrier] = useState<AdminCarrierDetail | null>(null);
+  const [pendingRequests, setPendingRequests] = useState(0);
 
   useEffect(() => {
     getAdminCarrier(carrierId).then(setCarrier).catch(() => {});
   }, [carrierId]);
 
+  // Обновляем при переходах и после решения по заявке (событие со страницы заявок).
+  useEffect(() => {
+    const load = () =>
+      adminListTariffRequests({ carrier_id: carrierId, status: "pending" })
+        .then((r) => setPendingRequests(r.length))
+        .catch(() => setPendingRequests(0));
+    void load();
+    window.addEventListener("novex:tariffRequestsChanged", load);
+    return () => window.removeEventListener("novex:tariffRequestsChanged", load);
+  }, [carrierId, pathname]);
+
   const base = `/dashboard/admin/carriers/${carrierId}`;
   const tabs = [
     { label: t("overview"),    href: base },
     { label: t("tariffs"),     href: `${base}/tariffs` },
+    { label: t("tariffRequests"), href: `${base}/tariff-requests`, badge: pendingRequests },
     // Integration / API tabs show carrier secrets — admin only.
     ...(isAdmin
       ? [
@@ -70,7 +84,7 @@ export default function CarrierDetailLayout({ children }: { children: ReactNode 
 
       {/* Tabs */}
       <div style={{ display: "flex", gap: 2, borderBottom: "2px solid #f1f5f9", marginBottom: 24 }}>
-        {tabs.map(({ label, href }) => {
+        {tabs.map(({ label, href, badge }: { label: string; href: string; badge?: number }) => {
           const active = href === base ? pathname === base : pathname.startsWith(href);
           return (
             <Link
@@ -89,6 +103,11 @@ export default function CarrierDetailLayout({ children }: { children: ReactNode 
               }}
             >
               {label}
+              {!!badge && (
+                <span style={{ marginLeft: 6, padding: "1px 7px", borderRadius: 999, background: "#F59E0B", color: "#fff", fontSize: 11, fontWeight: 700 }}>
+                  {badge}
+                </span>
+              )}
             </Link>
           );
         })}

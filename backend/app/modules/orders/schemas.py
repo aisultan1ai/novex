@@ -307,6 +307,10 @@ class OrderDraftResponse(BaseModel):
     # None — либо клиент никогда не запрашивал отмену, либо это старый заказ.
     cancellation_request: CancellationRequestSnippet | None = None
 
+    # Заказ в пакете с общим забором CSE: отмена до забора отменит и эти
+    # заказы пакета (накладную в общем заказе CSE отдельно не отменяет).
+    group_pickup_order_ids: list[int] = []
+
 
 class OrderDraftListResponse(BaseModel):
     items: list[OrderDraftResponse]

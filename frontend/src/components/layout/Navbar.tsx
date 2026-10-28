@@ -40,7 +40,10 @@ export default function Navbar() {
 
   return (
     <>
+      {/* Вёрстку телефон/десктоп выбирает CSS (globals.css: .site-header,
+          .only-desktop, .only-mobile) — сервер сразу отдаёт правильную. */}
       <header
+        className="site-header"
         style={{
           position: "sticky",
           top: 0,
@@ -49,7 +52,6 @@ export default function Navbar() {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          padding: isMobile ? "0 20px" : "0 48px",
           background: menuOpen ? "#ffffff" : scrolled ? "rgba(255,255,255,0.85)" : "#ffffff",
           backdropFilter: scrolled && !menuOpen ? "blur(8px)" : "none",
           WebkitBackdropFilter: scrolled && !menuOpen ? "blur(8px)" : "none",
@@ -103,7 +105,7 @@ export default function Navbar() {
 
         {/* Desktop nav links — absolutely centered so правая группа (LocaleSwitcher + auth)
             не сдвигает вкладки от центра header. */}
-        {!isMobile && (
+        <div className="only-desktop">
           <nav
             style={{
               position: "absolute",
@@ -140,10 +142,11 @@ export default function Navbar() {
               );
             })}
           </nav>
-        )}
+        </div>
 
         {/* Desktop auth buttons */}
-        {!isMobile && !isLoading && (
+        {!isLoading && (
+          <div className="only-desktop">
           <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
             <LocaleSwitcher />
             {isAuthenticated ? (
@@ -199,10 +202,11 @@ export default function Navbar() {
               </>
             )}
           </div>
+          </div>
         )}
 
         {/* Mobile burger button */}
-        {isMobile && (
+        <div className="only-mobile">
           <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <LocaleSwitcher />
           <button
@@ -225,10 +229,11 @@ export default function Navbar() {
             {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
           </div>
-        )}
+        </div>
       </header>
 
-      {/* Mobile menu overlay */}
+      {/* Mobile menu overlay — открывается только после нажатия, к этому
+          моменту useIsMobile уже знает ширину экрана: сдвига вёрстки нет. */}
       {isMobile && menuOpen && (
         <div
           role="dialog"

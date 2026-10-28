@@ -11,6 +11,11 @@ from tests.integration.conftest import skip_no_db
 pytestmark = skip_no_db
 
 
+def _register_request(**fields) -> RegisterRequest:
+    """Регистрация требует ИИН/БИН и согласие на обработку персональных данных."""
+    return RegisterRequest(**{"tax_id": "123456789012", "pd_consent": True, **fields})
+
+
 @pytest.fixture
 def identity_svc() -> IdentityService:
     return IdentityService()
@@ -24,7 +29,7 @@ def identity_svc() -> IdentityService:
 def test_register_new_user(db, identity_svc):
     profile = identity_svc.register_user(
         db,
-        RegisterRequest(
+        _register_request(
             email="lifecycle_test@example.com",
             password="StrongPass123",
         ),
@@ -38,7 +43,7 @@ def test_register_new_user(db, identity_svc):
 def test_register_duplicate_email_raises_conflict(db, identity_svc):
     from app.core.exceptions import ConflictError
 
-    payload = RegisterRequest(email="dup@example.com", password="StrongPass123")
+    payload = _register_request(email="dup@example.com", password="StrongPass123")
     identity_svc.register_user(db, payload)
 
     with pytest.raises(ConflictError, match="уже зарегистрирован"):
@@ -53,7 +58,7 @@ def test_register_duplicate_email_raises_conflict(db, identity_svc):
 def test_login_correct_credentials(db, identity_svc):
     identity_svc.register_user(
         db,
-        RegisterRequest(email="auth@example.com", password="CorrectPass1"),
+        _register_request(email="auth@example.com", password="CorrectPass1"),
     )
     db.flush()
 
@@ -69,7 +74,7 @@ def test_login_correct_credentials(db, identity_svc):
 def test_login_wrong_password_raises_unauthorized(db, identity_svc):
     identity_svc.register_user(
         db,
-        RegisterRequest(email="badpw@example.com", password="CorrectPass1"),
+        _register_request(email="badpw@example.com", password="CorrectPass1"),
     )
     db.flush()
 
@@ -96,7 +101,7 @@ def test_login_nonexistent_user_raises_unauthorized(db, identity_svc):
 def test_get_profile_after_registration(db, identity_svc):
     profile = identity_svc.register_user(
         db,
-        RegisterRequest(
+        _register_request(
             email="profile_check@example.com",
             password="ProfilePass1",
             full_name="Jane Doe",

@@ -36,7 +36,7 @@ export default function AdminCarrierOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [form, setForm] = useState({ name: "", description: "", is_active: true, notification_email: "" });
+  const [form, setForm] = useState({ name: "", description: "", is_active: true, notification_email: "", batch_single_pickup: false });
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
@@ -62,6 +62,7 @@ export default function AdminCarrierOverviewPage() {
           description: c.description ?? "",
           is_active: c.is_active,
           notification_email: c.notification_email ?? "",
+          batch_single_pickup: c.batch_single_pickup,
         });
       })
       .catch((e: Error) => setError(e.message))
@@ -82,6 +83,7 @@ export default function AdminCarrierOverviewPage() {
         // Пустая строка = очистить; строка с email = задать. Всегда шлём
         // явное значение, иначе backend не отличит «не менять» от «очистить».
         notification_email: form.notification_email.trim(),
+        ...(carrier?.batch_single_pickup_supported ? { batch_single_pickup: form.batch_single_pickup } : {}),
       });
       setSaveMsg({ text: t("saved"), ok: true });
       load();
@@ -164,6 +166,26 @@ export default function AdminCarrierOverviewPage() {
             {t("activeCheckbox")}
           </label>
         </div>
+
+        {carrier.batch_single_pickup_supported && (
+          <div style={{ marginBottom: 20, padding: "12px 14px", background: "#f8fafc", border: "1px solid #E2E8EE", borderRadius: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <input
+                type="checkbox"
+                id="batch_single_pickup"
+                checked={form.batch_single_pickup}
+                onChange={(e) => setForm(f => ({ ...f, batch_single_pickup: e.target.checked }))}
+                style={{ width: 16, height: 16, cursor: "pointer" }}
+              />
+              <label htmlFor="batch_single_pickup" style={{ fontSize: 13, cursor: "pointer", color: "#0B2545", fontWeight: 600 }}>
+                {t("batchSinglePickup")}
+              </label>
+            </div>
+            <div style={{ fontSize: 12, color: "#64748b", marginTop: 6, lineHeight: 1.5 }}>
+              {t("batchSinglePickupHint")}
+            </div>
+          </div>
+        )}
 
         {saveMsg && (
           <div style={{ padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 13, background: saveMsg.ok ? "#f0fdf4" : "#fef2f2", color: saveMsg.ok ? "#166534" : "#b91c1c" }}>

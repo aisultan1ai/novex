@@ -20,6 +20,8 @@ const ALL_ADMIN_TABS: { label: string; href: string; adminOnly: boolean; badge?:
   { label: "carriers",      href: "/dashboard/admin/carriers",       adminOnly: false },
   { label: "reviews",       href: "/dashboard/admin/reviews",        adminOnly: true  },
   { label: "commissions",   href: "/dashboard/admin/commissions",    adminOnly: false },
+  { label: "contracts",     href: "/dashboard/admin/contracts",      adminOnly: false },
+  { label: "batches",       href: "/dashboard/admin/batches",        adminOnly: false },
   { label: "dispatchQueue", href: "/dashboard/admin/dispatch-queue", adminOnly: false },
   { label: "settings",      href: "/dashboard/admin/settings",       adminOnly: false },
   { label: "audit",         href: "/dashboard/admin/audit-logs",     adminOnly: true  },

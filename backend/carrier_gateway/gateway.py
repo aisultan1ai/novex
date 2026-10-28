@@ -99,6 +99,12 @@ class CancelInvoiceRequest(BaseModel):
     creds: dict
 
 
+class CreatePickupGroupRequest(BaseModel):
+    carrier_code: str
+    group: dict
+    creds: dict
+
+
 class GetInvoicePdfRequest(BaseModel):
     carrier_code: str
     invoice_id: str
@@ -217,6 +223,21 @@ def get_invoice_pdf(req: GetInvoicePdfRequest) -> dict:
             "get_invoice_pdf failed: carrier=%s invoice=%s error=%s",
             req.carrier_code, req.invoice_id, exc,
         )
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/invoke/create-pickup-group", dependencies=[Depends(verify_secret)])
+def create_pickup_group(req: CreatePickupGroupRequest) -> dict:
+    client = get_client(req.carrier_code)
+    if client is None:
+        raise HTTPException(status_code=422, detail=f"No API client for carrier '{req.carrier_code}'")
+
+    try:
+        return {"order_number": client.create_pickup_group(req.group, req.creds)}
+    except NotImplementedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.warning("create_pickup_group failed: carrier=%s error=%s", req.carrier_code, exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 

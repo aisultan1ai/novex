@@ -38,14 +38,17 @@ def _validate_token(db: Session, quote_session_id: int, token: str | None) -> Qu
     status_code=200,
     summary="Get available additional services for a carrier (optionally route-specific)",
 )
-async def get_carrier_services(
+# Публичный и без авторизации: каждый запрос — живой вызов API перевозчика,
+# поэтому жёсткий лимит по IP. Обычный def — FastAPI выполняет его в пуле
+# потоков, и синхронные запросы к БД и перевозчику не блокируют event loop.
+@limiter.limit("10/minute")
+def get_carrier_services(
+    request: Request,
     carrier_code: str = Query(..., description="Carrier code: azimuth, exline, cse"),
     from_city: str = Query(default="", description="Origin city name"),
     to_city: str = Query(default="", description="Destination city name"),
     db: Session = Depends(get_db),
 ) -> list[CarrierServiceItem]:
-    import asyncio
-
     from app.modules.carriers.api_clients.registry import get_client
     from app.modules.carriers.api_credentials import CarrierAPICredentialsRepository
 
@@ -69,9 +72,7 @@ async def get_carrier_services(
         **(creds_obj.extra_config or {}),
     }
 
-    services = await asyncio.to_thread(
-        client.get_available_services, creds, from_city, to_city
-    )
+    services = client.get_available_services(creds, from_city, to_city)
     return [
         CarrierServiceItem(
             code=s.code,

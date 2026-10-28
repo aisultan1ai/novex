@@ -39,6 +39,7 @@ export const DASHBOARD_NAMESPACES = [
   "orderStatus",
   "export",
   "carrier",
+  "batches",
 ] as const;
 
 /** Админка (/dashboard/admin/*). */

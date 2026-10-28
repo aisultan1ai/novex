@@ -14,7 +14,7 @@ const TABS = [
   { label: "finance",     href: "/dashboard/carrier/commissions" },
   { label: "tariffs",     href: "/dashboard/carrier/tariffs" },
   { label: "integration", href: "/dashboard/carrier/integration" },
-  { label: "API Docs",   href: "/dashboard/carrier/docs" },
+  { label: "apiDocs",     href: "/dashboard/carrier/docs" },
 ];
 
 export default function CarrierLayout({ children }: { children: ReactNode }) {

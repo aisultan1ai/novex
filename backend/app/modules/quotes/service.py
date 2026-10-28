@@ -36,7 +36,17 @@ class QuotesService:
         db: AsyncSession,
         payload: ShippingQuoteRequest,
     ) -> ShippingQuoteResponse:
-        quotes = await _engine_quotes_async(
+        quotes = await self.engine_quotes(db, payload)
+        return await self.persist_quotes(db, payload, quotes)
+
+    @staticmethod
+    async def engine_quotes(db: AsyncSession, payload: ShippingQuoteRequest) -> list:
+        """Цены перевозчиков (живые API + табличные тарифы) без записи в БД.
+
+        Отдельно от ``persist_quotes``, чтобы пакетный расчёт считал одинаковые
+        строки один раз, а сессию расчёта сохранял для каждой строки.
+        """
+        return await _engine_quotes_async(
             from_city=payload.from_city,
             to_city=payload.to_city,
             weight_kg=float(payload.weight_kg),
@@ -48,6 +58,13 @@ class QuotesService:
             shipment_type=payload.shipment_type,
         )
 
+    async def persist_quotes(
+        self,
+        db: AsyncSession,
+        payload: ShippingQuoteRequest,
+        quotes: list,
+    ) -> ShippingQuoteResponse:
+        """Сохранить сессию расчёта и тарифы (с наценкой Novex) для готовых цен."""
         quote_session = QuoteSession(
             from_country=payload.from_country,
             from_city=payload.from_city,

@@ -10,7 +10,7 @@ import uuid
 from datetime import date
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, select
 from sqlalchemy import update as sa_update
@@ -21,11 +21,13 @@ from app.core.db import get_db
 from app.core.dependencies import require_admin, require_admin_or_operator
 from app.modules.carriers.integration_log import IntegrationLogRepository
 from app.modules.carriers.models import (
+    GROUP_PICKUP_CARRIERS,
     Carrier,
     CarrierService,
     CarrierTariffRate,
     CarrierZoneCity,
 )
+from app.modules.carriers.tariff_grids import invalidate_tariff_grids
 from app.modules.carriers.webhook_config import (
     CarrierWebhookRepository,
     CarrierWebhookUpdate,
@@ -37,7 +39,22 @@ _webhook_repo = CarrierWebhookRepository()
 _integration_log = IntegrationLogRepository()
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/admin/carriers", tags=["admin:carriers"])
+
+
+def _invalidate_tariff_grids_after_write(request: Request):
+    """Любая запись в разделе перевозчиков (перевозчик, услуги, тарифы, зоны)
+    сбрасывает кэш тарифных сеток расчёта. Код после yield выполняется уже
+    после обработчика, то есть после его commit."""
+    yield
+    if request.method != "GET":
+        invalidate_tariff_grids()
+
+
+router = APIRouter(
+    prefix="/admin/carriers",
+    tags=["admin:carriers"],
+    dependencies=[Depends(_invalidate_tariff_grids_after_write)],
+)
 _identity_service = IdentityService()
 
 
@@ -59,6 +76,8 @@ class CarrierUpdate(BaseModel):
     # None on the wire means "не изменять". To clear the address, send an
     # empty string; we translate that to NULL below in update_carrier.
     notification_email: str | None = None
+    # Один забор на пакет «Несколько отправлений» (только GROUP_PICKUP_CARRIERS).
+    batch_single_pickup: bool | None = None
 
 
 class ServiceCreate(BaseModel):
@@ -114,6 +133,8 @@ def _carrier_dict(c: Carrier) -> dict:
         "description": c.description,
         "is_active": c.is_active,
         "notification_email": c.notification_email,
+        "batch_single_pickup": c.batch_single_pickup,
+        "batch_single_pickup_supported": c.code in GROUP_PICKUP_CARRIERS,
     }
 
 
@@ -222,6 +243,8 @@ def update_carrier(
             except _PyValidationError as exc:
                 raise HTTPException(422, f"Неверный email: {exc.errors()[0]['msg']}") from exc
             updates["notification_email"] = stripped
+    if updates.get("batch_single_pickup") and carrier.code not in GROUP_PICKUP_CARRIERS:
+        raise HTTPException(422, "У этого перевозчика нет общего забора для пакета")
     for k, v in updates.items():
         setattr(carrier, k, v)
     db.commit()
@@ -368,7 +391,7 @@ def delete_rate(
 
 
 @router.post("/{carrier_id}/services/{service_id}/rates/upload")
-async def upload_tariff_grid(
+def upload_tariff_grid(
     carrier_id: int,
     service_id: int,
     file: UploadFile = File(...),
@@ -387,7 +410,7 @@ async def upload_tariff_grid(
         raise HTTPException(404, "Тариф не найден")
 
     _MAX_UPLOAD_BYTES = 1 * 1024 * 1024  # 1 MB
-    content = await file.read(_MAX_UPLOAD_BYTES + 1)
+    content = file.file.read(_MAX_UPLOAD_BYTES + 1)
     if len(content) > _MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Файл слишком большой (максимум 1 МБ)")
     try:

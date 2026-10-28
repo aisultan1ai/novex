@@ -9,6 +9,7 @@ import { useAuth } from "@/components/providers/auth-provider";
 import EmailVerificationNotice from "@/components/auth/EmailVerificationNotice";
 import { errorMessage } from "@/lib/api/client";
 import { useIsMobile } from "@/hooks/use-is-mobile";
+import { useVisiblePolling } from "@/hooks/use-visible-polling";
 import { ApiError, getOrderDraft, proceedToCheckout } from "@/lib/api/orders";
 import {
   initiatePayment,
@@ -16,6 +17,7 @@ import {
   uploadPaymentProof,
   type PaymentData,
 } from "@/lib/api/payments";
+import { getMyContract, payByContract, type MyContract } from "@/lib/api/contracts";
 import type { OrderDraftResponse } from "@/types/order";
 import { Link, useRouter } from "@/i18n/navigation";
 import { intlLocale } from "@/i18n/runtime";
@@ -93,6 +95,53 @@ function Stepper({ current }: { current: number }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Вариант «Оформить по договору» под кнопкой оплаты переводом. */
+function ContractOption({
+  number,
+  busy,
+  disabled,
+  onClick,
+  separated = true,
+}: {
+  number: string;
+  busy: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  /** Отделить чертой от блока выше (когда вариант идёт под оплатой переводом). */
+  separated?: boolean;
+}) {
+  const t = useTranslations("checkout");
+  return (
+    <div style={separated ? { marginTop: 20, paddingTop: 20, borderTop: "1px solid #E2E8EE" } : undefined}>
+      <div style={{ font: "600 14px/1.3 Inter Variable, sans-serif", color: "#0E1826", marginBottom: 6 }}>
+        {t("contract.title")}
+      </div>
+      <div style={{ font: "400 13px/1.5 Inter Variable, sans-serif", color: "#5F6E7E", marginBottom: 14 }}>
+        {t("contract.text", { number })}
+      </div>
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={busy || disabled}
+        aria-busy={busy}
+        style={{
+          background: "#ffffff",
+          color: "#0B2545",
+          border: "1.5px solid #0B2545",
+          borderRadius: 12,
+          padding: "12px 24px",
+          font: "600 14px/1 Inter Variable, sans-serif",
+          cursor: busy || disabled ? "not-allowed" : "pointer",
+          opacity: busy || disabled ? 0.6 : 1,
+          fontFamily: "inherit",
+        }}
+      >
+        {busy ? t("processing") : t("contract.button")}
+      </button>
     </div>
   );
 }
@@ -180,6 +229,11 @@ function CheckoutPageInner() {
   const [view, setView] = useState<"summary" | "payment">("summary");
   const [isPaying, setIsPaying] = useState(false);
 
+  // Клиент по договору (договор включает админ): может оформить заказ без
+  // оплаты переводом. null — договора нет / ещё не загрузили.
+  const [contract, setContract] = useState<MyContract | null>(null);
+  const [isPayingContract, setIsPayingContract] = useState(false);
+
   // Payment state
   const [paymentData, setPaymentData] = useState<PaymentData | null>(null);
   const [status, setStatus] = useState<string>("");
@@ -189,8 +243,9 @@ function CheckoutPageInner() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollAttemptsRef = useRef(0);
+  // Ожидание проверки чека закончено (оплачен / отменён / лимит попыток).
+  const [pollDone, setPollDone] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -235,29 +290,62 @@ function CheckoutPageInner() {
   }, [isAuthenticated, draftId, router, reloadKey]);
 
   useEffect(() => {
-    if (!uploadSuccess || !draftId) return;
+    if (!uploadSuccess) return;
     pollAttemptsRef.current = 0;
-    pollingRef.current = setInterval(async () => {
+    setPollDone(false);
+  }, [uploadSuccess]);
+
+  // Ждём решения оператора по чеку. В скрытой вкладке опрос на паузе (чек
+  // проверяют до получаса — забытая вкладка не должна дёргать сервер каждые 5 с),
+  // при возврате на вкладку статус обновляется сразу.
+  useVisiblePolling(
+    async () => {
       pollAttemptsRef.current += 1;
       if (pollAttemptsRef.current >= POLL_MAX_ATTEMPTS) {
-        clearInterval(pollingRef.current!);
+        setPollDone(true);
         return;
       }
       const s = await getPaymentStatus(String(draftId));
       setStatus(s.status);
       if (s.status === "paid" || s.status === "dispatch_queued") {
-        clearInterval(pollingRef.current!);
+        setPollDone(true);
         router.push("/dashboard/orders");
       } else if (s.status === "cancelled") {
-        clearInterval(pollingRef.current!);
+        setPollDone(true);
       } else if (s.status === "payment_rejected") {
-        clearInterval(pollingRef.current!);
+        setPollDone(true);
         setUploadSuccess(false);
         setUploadError(t("errors.rejected"));
       }
-    }, POLL_INTERVAL_MS);
-    return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
-  }, [uploadSuccess, draftId, router]);
+    },
+    POLL_INTERVAL_MS,
+    { enabled: uploadSuccess && !!draftId && !pollDone },
+  );
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    getMyContract()
+      .then((c) => setContract(c.contract && c.usable ? c : null))
+      .catch(() => setContract(null));
+  }, [isAuthenticated]);
+
+  async function handleContractPay() {
+    if (!draftId || !contract?.contract) return;
+    if (!window.confirm(t("contract.confirm", { number: contract.contract.contract_number }))) return;
+    setIsPayingContract(true);
+    setError(null);
+    try {
+      await payByContract(draftId);
+      router.push("/dashboard/orders");
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "email_not_verified") {
+        setNeedsEmailVerify(true);
+      } else {
+        setError(errorMessage(err, t("errors.contract")));
+      }
+      setIsPayingContract(false);
+    }
+  }
 
   async function handlePay() {
     if (!draftId || !draft) return;
@@ -535,6 +623,14 @@ function CheckoutPageInner() {
                   {isPaying ? t("processing") : t("pay", { amount: formatPrice(Number(draft.price_snapshot), draft.currency_snapshot) })}
                 </button>
               </div>
+              {contract?.contract && (
+                <ContractOption
+                  number={contract.contract.contract_number}
+                  busy={isPayingContract}
+                  disabled={isPaying}
+                  onClick={() => void handleContractPay()}
+                />
+              )}
             </div>
 
           </div>
@@ -689,6 +785,25 @@ function CheckoutPageInner() {
                     {uploading ? t("proof.uploading") : t("proof.submit")}
                   </button>
                 </form>
+              </div>
+            )}
+
+            {/* Начал оплату переводом, но есть договор — можно оформить по нему,
+                пока чек не загружен (после загрузки его уже проверяет оператор). */}
+            {contract?.contract && !uploadSuccess && (status === "awaiting_payment" || status === "payment_rejected") && (
+              <div style={{ ...card, padding: isMobile ? "20px 16px" : "24px 28px" }}>
+                {error && (
+                  <div style={{ padding: "12px 16px", background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 10, font: "400 13px/1.4 Inter Variable, sans-serif", color: "#B91C1C", marginBottom: 4 }}>
+                    {error}
+                  </div>
+                )}
+                <ContractOption
+                  number={contract.contract.contract_number}
+                  busy={isPayingContract}
+                  disabled={uploading}
+                  onClick={() => void handleContractPay()}
+                  separated={false}
+                />
               </div>
             )}
 

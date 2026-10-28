@@ -59,6 +59,80 @@ def _get_manual_provider(db: Session) -> ManualBankTransferProvider:
     )
 
 
+def mark_order_paid(
+    db: Session,
+    *,
+    order: OrderDraft,
+    amount: Decimal,
+    currency: str,
+    changed_by_user_id: int | None,
+    source: str,
+    comment: str,
+    allowed_from: tuple[str, ...] | None = None,
+):
+    """Заказ оплачен: статус paid + история, комиссия, отправление, задание на
+    отправку перевозчику, уведомление клиенту. Возвращает DispatchJob.
+
+    Общий шаг для одобрения чека админом и оплаты по договору. Не коммитит;
+    после commit вызывающий публикует задание через ``publish_dispatch``.
+
+    ``allowed_from`` — явный список исходных статусов вместо общей таблицы
+    переходов (оплата по договору: заказ становится paid без проверки чека).
+    Общую таблицу не расширяем — иначе ручная смена статуса в админке тоже
+    смогла бы перевести неоплаченный заказ в paid.
+    """
+    old_order_status = order.status
+    if allowed_from is None:
+        transition_order(old_order_status, "paid")
+    elif old_order_status not in allowed_from:
+        raise ValidationError(f"Нельзя оплатить заказ в статусе «{old_order_status}».")
+    order.status = "paid"
+    db.add(
+        OrderStatusHistory(
+            order_id=order.id,
+            old_status=old_order_status,
+            new_status="paid",
+            changed_by_user_id=changed_by_user_id,
+            source=source,
+            comment=comment,
+        )
+    )
+    _commissions_svc.record_commission(
+        db,
+        order_draft_id=order.id,
+        carrier_code=order.carrier_code_snapshot,
+        gross_amount=amount,
+        currency=currency,
+        # Reuse the markup captured at quote time so the customer sees
+        # exactly what they were quoted, even if admin edits the rate
+        # after quoting but before payment.
+        precomputed_markup=order.markup_amount_snapshot,
+        carrier_payout=order.carrier_price_snapshot,
+    )
+    # Create internal shipment record immediately so customer sees tracking number
+    _shipments_svc.create_for_order(
+        db,
+        order_draft_id=order.id,
+        carrier_code=order.carrier_code_snapshot,
+    )
+    dispatch_job = create_dispatch_job(db, order=order, changed_by_user_id=changed_by_user_id)
+    _notifications_svc.notify_order_status(
+        db, user_id=order.user_id, order_id=order.id, status="paid"
+    )
+    return dispatch_job
+
+
+def publish_dispatch(order: OrderDraft, dispatch_job) -> None:
+    """После commit: отдать задание воркеру отправки (иначе подберёт опрос)."""
+    try:
+        stream_publish(STREAM_DISPATCH, {
+            "dispatch_job_id": str(dispatch_job.id),
+            "order_id": str(order.id),
+        })
+    except Exception:
+        logger.exception("Failed to publish dispatch event to stream (fallback polling will handle it)")
+
+
 class PaymentService:
     def initiate_bank_transfer(
         self,
@@ -259,53 +333,21 @@ class PaymentService:
         order = db.get(OrderDraft, tx.order_id)
         dispatch_job = None
         if order:
-            old_order_status = order.status
-            transition_order(old_order_status, "paid")
-            order.status = "paid"
-            db.add(
-                OrderStatusHistory(
-                    order_id=order.id,
-                    old_status=old_order_status,
-                    new_status="paid",
-                    changed_by_user_id=admin_id,
-                    source="admin",
-                    comment="Payment approved by admin",
-                )
-            )
-            _commissions_svc.record_commission(
+            dispatch_job = mark_order_paid(
                 db,
-                order_draft_id=order.id,
-                carrier_code=order.carrier_code_snapshot,
-                gross_amount=tx.amount,
+                order=order,
+                amount=tx.amount,
                 currency=tx.currency,
-                # Reuse the markup captured at quote time so the customer sees
-                # exactly what they were quoted, even if admin edits the rate
-                # after quoting but before payment.
-                precomputed_markup=order.markup_amount_snapshot,
-                carrier_payout=order.carrier_price_snapshot,
-            )
-            # Create internal shipment record immediately so customer sees tracking number
-            _shipments_svc.create_for_order(
-                db,
-                order_draft_id=order.id,
-                carrier_code=order.carrier_code_snapshot,
-            )
-            dispatch_job = create_dispatch_job(db, order=order, changed_by_user_id=admin_id)
-            _notifications_svc.notify_order_status(
-                db, user_id=order.user_id, order_id=order.id, status="paid"
+                changed_by_user_id=admin_id,
+                source="admin",
+                comment="Payment approved by admin",
             )
 
         db.commit()
         db.refresh(tx)
 
         if order and dispatch_job:
-            try:
-                stream_publish(STREAM_DISPATCH, {
-                    "dispatch_job_id": str(dispatch_job.id),
-                    "order_id": str(order.id),
-                })
-            except Exception:
-                logger.exception("Failed to publish dispatch event to stream (fallback polling will handle it)")
+            publish_dispatch(order, dispatch_job)
 
         return tx
 

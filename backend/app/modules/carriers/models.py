@@ -8,10 +8,13 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Numeric, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+
+# Перевозчики с API общего забора для пакета «Несколько отправлений» (batches.pickup).
+GROUP_PICKUP_CARRIERS = frozenset({"cse"})
 
 
 class Carrier(Base):
@@ -29,6 +32,11 @@ class Carrier(Base):
     # accounts, but a single address should receive ops emails so nothing
     # gets missed while people rotate on shift.
     notification_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # «Несколько отправлений»: один забор на весь пакет (сейчас только CSE —
+    # см. GROUP_PICKUP_CARRIERS). Включает админ в карточке перевозчика.
+    batch_single_pickup: Mapped[bool] = mapped_column(
+        default=False, server_default=false(), nullable=False
+    )
 
     services: Mapped[list[CarrierService]] = relationship(
         "CarrierService", back_populates="carrier", cascade="all, delete-orphan"

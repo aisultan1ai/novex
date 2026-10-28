@@ -60,6 +60,15 @@ class CarrierAPIClient(ABC):
         """Отменить накладную. Возвращает True при успехе."""
         ...
 
+    def create_pickup_group(self, group: dict, creds: dict) -> str:
+        """Один заказ на забор для нескольких накладных («Несколько отправлений»).
+
+        Возвращает номер заказа у перевозчика; накладные пакета потом создаются
+        с ``order_data["parent_order_number"]`` = этот номер. Поддерживает не
+        каждый перевозчик.
+        """
+        raise NotImplementedError(f"{type(self).__name__} does not support grouped pickup")
+
     @abstractmethod
     def test_connection(self, creds: dict) -> bool:
         """Проверить корректность учётных данных. Raises on error."""

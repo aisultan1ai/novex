@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { getDispatchQueue, markDispatched, retryDispatch } from "@/lib/api/carrier_webhooks";
 import type { DispatchQueueItem } from "@/types/carrier_webhooks";
 import { intlLocale } from "@/i18n/runtime";
+import { useVisiblePolling } from "@/hooks/use-visible-polling";
 
 export default function DispatchQueuePage() {
   const t = useTranslations("admin.dispatchQueue");
@@ -23,11 +24,8 @@ export default function DispatchQueuePage() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => {
-    load();
-    const interval = setInterval(load, 30_000);
-    return () => clearInterval(interval);
-  }, []);
+  // Скрытая вкладка не опрашивает сервер; при возврате — сразу обновление.
+  useVisiblePolling(load, 30_000, { immediate: true });
 
   const handleRetry = async (id: number) => {
     setRetrying((p) => ({ ...p, [id]: true }));

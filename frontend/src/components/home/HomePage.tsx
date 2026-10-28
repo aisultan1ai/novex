@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Package, FileText, Clock, MapPin, Star, ChevronDown, ChevronUp } from "lucide-react";
+import { Package, FileText } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { useIsMobile } from "@/hooks/use-is-mobile";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
-import { CONTACTS } from "@/lib/config/contacts";
+import HomeStaticSections from "@/components/home/HomeStaticSections";
 import { getCarrierLogo, LANDING_STATS, SUPPORTED_CARRIERS } from "@/lib/config/landing";
 import { clearHomeQuote, loadHomeQuote, saveHomeQuote } from "@/lib/home-quote-store";
 import CitySelect from "@/components/ui/CitySelect";
@@ -260,52 +260,6 @@ function InputField({
   );
 }
 
-/* ─── Static sections ────────────────────────────────────────────────────── */
-
-const HOW_IT_WORKS = [
-  { step: 1, title: "how.s1.title", desc: "how.s1.desc" },
-  { step: 2, title: "how.s2.title", desc: "how.s2.desc" },
-  { step: 3, title: "how.s3.title", desc: "how.s3.desc" },
-  { step: 4, title: "how.s4.title", desc: "how.s4.desc" },
-];
-
-const WHY_NOVEX = [
-  {
-    icon: <Star size={24} color="#0B2545" />,
-    title: "why.prices.title",
-    desc: "why.prices.desc",
-  },
-  {
-    icon: <Clock size={24} color="#0B2545" />,
-    title: "why.fast.title",
-    desc: "why.fast.desc",
-  },
-  {
-    icon: <MapPin size={24} color="#0B2545" />,
-    title: "why.tracking.title",
-    desc: "why.tracking.desc",
-  },
-];
-
-const FAQ_ITEMS = [
-  {
-    q: "faq.q1.q",
-    a: "faq.q1.a",
-  },
-  {
-    q: "faq.q2.q",
-    a: "faq.q2.a",
-  },
-  {
-    q: "faq.q3.q",
-    a: "faq.q3.a",
-  },
-  {
-    q: "faq.q4.q",
-    a: "faq.q4.a",
-  },
-];
-
 /* ─── Main page ──────────────────────────────────────────────────────────── */
 
 export default function HomePage() {
@@ -327,7 +281,6 @@ export default function HomePage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [selectedRate, setSelectedRate] = useState<RateQuoteItem | null>(null);
   const [isSelectingRate, setIsSelectingRate] = useState(false);
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const resultsRef = useRef<HTMLDivElement>(null);
 
@@ -544,10 +497,13 @@ export default function HomePage() {
 
       <main>
         {/* ── HERO ──────────────────────────────────────────────────────── */}
+        {/* Вёрстку первого экрана телефон/десктоп задаёт CSS (globals.css:
+            .home-hero, .home-hero-title, .quote-*) — сервер сразу отдаёт
+            правильную, без перестройки после загрузки. */}
         <section
+          className="home-hero"
           style={{
             background: "linear-gradient(160deg, #F1F5F9 0%, #F8FAFF 45%, #F0FDF4 100%)",
-            padding: isMobile ? "56px 20px 64px" : "88px 48px 96px",
             textAlign: "center",
             position: "relative",
             overflow: "hidden",
@@ -568,8 +524,8 @@ export default function HomePage() {
             {t("hero.eyebrow")}
           </div>
           <h1
+            className="home-hero-title"
             style={{
-              font: `700 ${isMobile ? "32px" : "48px"}/1.12 'Space Grotesk Variable', 'Inter Variable', sans-serif`,
               letterSpacing: "-0.02em",
               color: "#0E1826",
               margin: "0 auto 16px",
@@ -591,12 +547,12 @@ export default function HomePage() {
 
           {/* ── FORM CARD ────────────────────────────────────────────── */}
           <div
+            className="quote-card"
             style={{
               background: "#ffffff",
               border: "1px solid #E2E8EE",
               borderRadius: 24,
               boxShadow: "0 20px 60px rgba(11,37,69,0.10), 0 4px 16px rgba(0,0,0,0.06)",
-              padding: isMobile ? "24px 20px" : "36px 36px",
               maxWidth: 940,
               margin: "0 auto",
               textAlign: "left",
@@ -609,9 +565,9 @@ export default function HomePage() {
             <form onSubmit={handleSubmit} noValidate>
               {/* Row 1: route + shipment type */}
               <div
+                className="quote-row1"
                 style={{
                   display: "grid",
-                  gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr 220px",
                   gap: 14,
                   // По верху: текст ошибки под одним полем не сдвигает соседние.
                   alignItems: "start",
@@ -685,13 +641,9 @@ export default function HomePage() {
 
               {/* Row 2: dimensions + submit */}
               <div
+                className={form.shipmentType === "document" ? "quote-row2 is-document" : "quote-row2"}
                 style={{
                   display: "grid",
-                  gridTemplateColumns: isMobile
-                    ? "repeat(2,1fr)"
-                    : form.shipmentType === "document"
-                      ? "1fr 1fr auto"
-                      : "1fr 1fr 1fr 1fr 1fr auto",
                   gap: 14,
                   alignItems: "start",
                 }}
@@ -709,20 +661,17 @@ export default function HomePage() {
                 <button
                   type="submit"
                   disabled={isLoading}
+                  // Отступ сверху, padding и ширина на телефоне — .quote-submit.
+                  className="quote-submit"
                   style={{
-                    // Ряд выровнен по верху - кнопку опускаем на высоту подписи
-                    // (13px + отступ 6px) и ещё на 2px: кнопка 41px по центру поля 45px.
-                    marginTop: isMobile ? 0 : 21,
                     background: isLoading ? "#94A6C0" : "#0B2545",
                     color: "#ffffff",
                     border: "none",
                     borderRadius: 10,
-                    padding: "13px 24px",
                     font: "600 15px/1 Inter Variable, sans-serif",
                     cursor: isLoading ? "not-allowed" : "pointer",
                     whiteSpace: "nowrap",
                     transition: "background 0.15s",
-                    ...(isMobile ? { gridColumn: "1 / -1", padding: "14px" } : {}),
                   }}
                   onMouseEnter={(e) => {
                     if (!isLoading) e.currentTarget.style.background = "#0E2E5C";
@@ -1056,216 +1005,7 @@ export default function HomePage() {
         )}
 
         {/* ── STATIC SECTIONS (hidden when results or skeletons shown) ── */}
-        {!hasResults && !isLoading && (
-          <>
-            {/* How it works */}
-            <section style={{ background: "#ffffff", padding: isMobile ? "56px 20px" : "80px 48px" }}>
-              <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-                <h2
-                  style={{
-                    font: "600 32px/1.25 'Space Grotesk Variable', 'Inter Variable', sans-serif",
-                    color: "#0E1826",
-                    textAlign: "center",
-                    margin: "0 0 48px",
-                  }}
-                >
-                  {t("how.title")}
-                </h2>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4,1fr)",
-                    gap: 24,
-                  }}
-                >
-                  {HOW_IT_WORKS.map(({ step, title, desc }) => (
-                    <div key={step} style={{ textAlign: "center" }}>
-                      <div
-                        style={{
-                          width: 48,
-                          height: 48,
-                          borderRadius: 12,
-                          background: "#F1F5F9",
-                          color: "#0B2545",
-                          font: "700 20px/1 Inter Variable, sans-serif",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          margin: "0 auto 16px",
-                        }}
-                      >
-                        {step}
-                      </div>
-                      <div style={{ font: "600 18px/1.3 Inter Variable, sans-serif", color: "#0E1826", marginBottom: 8 }}>
-                        {t(title)}
-                      </div>
-                      <div style={{ font: "400 15px/1.5 Inter Variable, sans-serif", color: "#5F6E7E" }}>
-                        {t(desc)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* Partners / carriers. Rendered from SUPPORTED_CARRIERS so the strip
-                always matches the "N+ служб доставки" claim in the hero - one
-                source of truth. */}
-            <section style={{ background: "#FAFAFA", borderTop: "1px solid #E2E8EE", padding: isMobile ? "48px 20px" : "56px 48px", textAlign: "center" }}>
-              <p style={{ font: "400 15px/1 Inter Variable, sans-serif", color: "#5F6E7E", margin: "0 0 28px" }}>
-                {t("carriersStrip")}
-              </p>
-              <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap", alignItems: "center" }}>
-                {SUPPORTED_CARRIERS.map((c) => (
-                  <div
-                    key={c.code}
-                    style={{
-                      background: "#ffffff",
-                      border: "1px solid #E2E8EE",
-                      borderRadius: 10,
-                      padding: "12px 28px",
-                      font: "700 16px/1 Inter Variable, sans-serif",
-                      color: "#374151",
-                      letterSpacing: "0.01em",
-                    }}
-                  >
-                    {c.name}
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Why Novex */}
-            <section style={{ background: "#FAFAFA", borderTop: "1px solid #E2E8EE", padding: isMobile ? "56px 20px" : "80px 48px" }}>
-              <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-                <h2
-                  style={{
-                    font: "600 32px/1.25 'Space Grotesk Variable', 'Inter Variable', sans-serif",
-                    color: "#0E1826",
-                    textAlign: "center",
-                    margin: "0 0 48px",
-                  }}
-                >
-                  {t("why.title")}
-                </h2>
-                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,1fr)", gap: 24 }}>
-                  {WHY_NOVEX.map(({ icon, title, desc }) => (
-                    <div
-                      key={title}
-                      style={{
-                        background: "#ffffff",
-                        borderRadius: 16,
-                        border: "1px solid #E2E8EE",
-                        padding: "28px 24px",
-                        boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: 44,
-                          height: 44,
-                          borderRadius: 10,
-                          background: "#F1F5F9",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          marginBottom: 16,
-                        }}
-                      >
-                        {icon}
-                      </div>
-                      <div style={{ font: "600 20px/1.3 Inter Variable, sans-serif", color: "#0E1826", marginBottom: 8 }}>
-                        {t(title)}
-                      </div>
-                      <div style={{ font: "400 15px/1.6 Inter Variable, sans-serif", color: "#5F6E7E" }}>
-                        {t(desc)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            {/* FAQ */}
-            <section id="help" style={{ background: "#ffffff", padding: isMobile ? "56px 20px" : "80px 48px" }}>
-              <div style={{ maxWidth: 1200, margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1.5fr", gap: 64 }}>
-                <div>
-                  <h2 style={{ font: "600 32px/1.25 'Space Grotesk Variable', 'Inter Variable', sans-serif", color: "#0E1826", margin: "0 0 16px" }}>
-                    {t("faq.title")}
-                  </h2>
-                  <p style={{ font: "400 16px/1.6 Inter Variable, sans-serif", color: "#5F6E7E", margin: "0 0 28px" }}>
-                    {t("faq.noAnswer")}
-                  </p>
-                  <a
-                    href={`mailto:${CONTACTS.supportEmail}`}
-                    style={{
-                      display: "inline-block",
-                      border: "1.5px solid #E2E8EE",
-                      background: "#ffffff",
-                      color: "#0E1826",
-                      borderRadius: 10,
-                      padding: "12px 24px",
-                      font: "600 15px/1 Inter Variable, sans-serif",
-                      textDecoration: "none",
-                      transition: "background 0.15s",
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#F9FAFB")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#ffffff")}
-                  >
-                    {t("faq.writeSupport")}
-                  </a>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
-                  {FAQ_ITEMS.map((item, i) => {
-                    const isOpen = openFaq === i;
-                    return (
-                      <div
-                        key={i}
-                        style={{ borderBottom: "1px solid #E2E8EE" }}
-                      >
-                        <button
-                          onClick={() => setOpenFaq(isOpen ? null : i)}
-                          style={{
-                            width: "100%",
-                            background: "none",
-                            border: "none",
-                            padding: "20px 0",
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            cursor: "pointer",
-                            font: "500 16px/1.4 Inter Variable, sans-serif",
-                            color: "#0E1826",
-                            textAlign: "left",
-                            gap: 16,
-                            fontFamily: "inherit",
-                          }}
-                        >
-                          {t(item.q)}
-                          {isOpen
-                            ? <ChevronUp size={18} color="#0B2545" style={{ flexShrink: 0 }} />
-                            : <ChevronDown size={18} color="#9CA3AF" style={{ flexShrink: 0 }} />
-                          }
-                        </button>
-                        {isOpen && (
-                          <div
-                            style={{
-                              padding: "0 0 20px",
-                              font: "400 15px/1.6 Inter Variable, sans-serif",
-                              color: "#5F6E7E",
-                            }}
-                          >
-                            {t(item.a)}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-          </>
-        )}
+        {!hasResults && !isLoading && <HomeStaticSections />}
       </main>
 
       <Footer />

@@ -607,19 +607,9 @@ def _calculate_from_db(
     kg: float,
 ) -> list[QuoteResult]:
     """Загружает тарифы из БД и строит котировки для всех активных перевозчиков."""
-    from sqlalchemy import select
-    from sqlalchemy.orm import selectinload
+    from app.modules.carriers.tariff_grids import load_active_grids
 
-    from app.modules.carriers.models import Carrier, CarrierService
-
-    carriers = db.scalars(
-        select(Carrier)
-        .where(Carrier.is_active.is_(True))
-        .options(
-            selectinload(Carrier.services).selectinload(CarrierService.tariff_rates),
-            selectinload(Carrier.zone_cities),
-        )
-    ).all()
+    carriers = load_active_grids(db)
 
     results = _quotes_from_carriers(list(carriers), from_city, to_city, fallback_zone, kg)
     if results:
@@ -636,20 +626,9 @@ async def _calculate_from_db_async(
     fallback_zone: int,
     kg: float,
 ) -> list[QuoteResult]:
-    from sqlalchemy import select
-    from sqlalchemy.orm import selectinload
+    from app.modules.carriers.tariff_grids import load_active_grids_async
 
-    from app.modules.carriers.models import Carrier, CarrierService
-
-    result = await db.execute(
-        select(Carrier)
-        .where(Carrier.is_active.is_(True))
-        .options(
-            selectinload(Carrier.services).selectinload(CarrierService.tariff_rates),
-            selectinload(Carrier.zone_cities),
-        )
-    )
-    carriers = result.scalars().all()
+    carriers = await load_active_grids_async(db)
 
     results = _quotes_from_carriers(list(carriers), from_city, to_city, fallback_zone, kg)
     if results:

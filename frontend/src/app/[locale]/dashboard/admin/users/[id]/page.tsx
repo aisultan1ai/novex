@@ -10,6 +10,7 @@ import { orderStatusColors, useOrderStatusLabel } from "@/lib/status-labels";
 import type { AdminUserDetail } from "@/types/admin";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { Link } from "@/i18n/navigation";
+import ContractCard from "@/components/admin/ContractCard";
 
 function formatPrice(price: number, currency: string) {
   return `${new Intl.NumberFormat(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(price)} ${currency}`;
@@ -114,6 +115,9 @@ export default function AdminUserDetailPage() {
           ))}
         </div>
       </div>
+
+      {/* Договор (оплата по договору) — только для клиентов; включает админ. */}
+      {user.role === "customer" && <ContractCard userId={user.id} />}
 
       <div style={{ background: "#ffffff", border: "1px solid #E2E8EE", borderRadius: 16, overflow: "hidden" }}>
         <div style={{ padding: "16px 24px", borderBottom: "1px solid #E2E8EE" }}>
