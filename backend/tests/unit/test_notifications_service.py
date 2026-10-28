@@ -43,6 +43,7 @@ class TestNotifyOrderStatus:
             type="order_status",
             title="Оплата подтверждена",
             body="Заказ #42: оплата подтверждена",
+            link_url="/dashboard/orders/42",
         )
 
     def test_unknown_status_uses_fallback_title(self):
@@ -64,7 +65,8 @@ class TestNotifyOrderStatus:
             self.svc.notify_order_status(self.db, user_id=3, order_id=10, status="paid", reject_reason=None)
 
         mock_email.assert_called_once_with(
-            self.db, user_id=3, order_id=10, status="paid", reject_reason=None
+            self.db, user_id=3, order_id=10, status="paid", reject_reason=None,
+            tracking_number=None,
         )
 
     def test_passes_reject_reason_to_email(self):
