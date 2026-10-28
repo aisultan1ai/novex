@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [master]
 
+# The workflow only reads the repo; deploy uses its own SSH secrets.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run still in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # ─── Backend: lint + type-check + tests ─────────────────────────────────────
   backend:
@@ -40,7 +49,57 @@ jobs:
           ENVIRONMENT: test
           SECRET_KEY: ci-placeholder-secret-key-not-used-in-prod
 
-  # ─── Frontend: type-check + lint ────────────────────────────────────────────
+  # ─── Migrations: the whole alembic chain on a clean Postgres ────────────────
+  migrations:
+    name: Migrations
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      postgres:
+        # Same image as production (infra/compose/docker-compose.yml).
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: novex
+          POSTGRES_USER: novex
+          POSTGRES_PASSWORD: novex
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U novex -d novex"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      ENVIRONMENT: test
+      SECRET_KEY: ci-placeholder-secret-key-not-used-in-prod
+      DATABASE_URL: postgresql://novex:novex@localhost:5432/novex
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Single head
+        # Two heads = two branches of migrations; `upgrade head` fails on prod.
+        run: |
+          alembic heads
+          test "$(alembic heads | wc -l)" -eq 1
+
+      - name: Upgrade head
+        run: alembic upgrade head
+
+  # ─── Frontend: type-check + lint + production build ─────────────────────────
   frontend:
     name: Frontend
     runs-on: ubuntu-latest
@@ -66,12 +125,62 @@ jobs:
       - name: Lint
         run: npm run lint
 
-  # ─── Deploy (master only, after both CI jobs pass) ───────────────────────────
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  # ─── Docker images: build what production builds + import smoke tests ───────
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Context = repo root, as in infra/compose/docker-compose.yml (context: ../..).
+      - name: Build backend
+        run: docker build -f infra/docker/backend.Dockerfile -t novex-backend .
+
+      - name: Build worker
+        run: docker build -f infra/docker/worker.Dockerfile -t novex-worker .
+
+      - name: Build carrier-gateway
+        run: docker build -f infra/docker/gateway.Dockerfile -t novex-gateway .
+
+      - name: Build frontend
+        run: docker build -f infra/docker/frontend.Dockerfile -t novex-frontend .
+
+      - name: Build nginx
+        run: docker build -f infra/docker/nginx.Dockerfile -t novex-nginx .
+
+      # The gateway image hand-picks subdirectories of app/ — a new import in
+      # the carrier clients crashes it at startup. Import it the way uvicorn does.
+      - name: Smoke — gateway imports
+        run: >
+          docker run --rm -e ENVIRONMENT=production -e GATEWAY_SECRET=ci
+          novex-gateway python -c "import carrier_gateway.gateway"
+
+      - name: Smoke — backend imports
+        run: >
+          docker run --rm -e ENVIRONMENT=test -e SECRET_KEY=ci-placeholder-secret-key-not-used-in-prod
+          novex-backend python -c "import app.main"
+
+      - name: Smoke — worker imports
+        run: >
+          docker run --rm -e ENVIRONMENT=test -e SECRET_KEY=ci-placeholder-secret-key-not-used-in-prod
+          novex-worker python -c "import workers.main, workers.tracking_poller"
+
+  # ─── Deploy (master only, after all checks pass) ────────────────────────────
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
-    if: false # disabled until SSH secrets are configured
+    needs: [backend, migrations, frontend, docker]
+    # Disabled: deploys are manual for now. To enable, replace with
+    #   if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    # (a bare `true` would also deploy on pull requests) and add the
+    # SSH_HOST / SSH_USER / SSH_PRIVATE_KEY / SSH_PORT secrets.
+    if: false
 
     steps:
       - name: SSH deploy
@@ -81,9 +190,12 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT }}
+          # Same steps as the manual deploy on the server.
           script: |
             set -e
-            cd /opt/novex
+            cd ~/novex
             git pull origin master
-            docker compose -f infra/compose/docker-compose.yml up --build -d --remove-orphans
+            cd infra/compose
+            docker compose build
+            docker compose up -d
             docker image prune -f

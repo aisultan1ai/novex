@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+import uuid
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import timedelta
@@ -11,17 +12,15 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-import uuid
-
 from app.common.status_machine import can_transition
 from app.common.time_utils import utcnow
-from app.core.request_context import bind_request_id
 from app.core.carrier_gateway_client import (
     CarrierGatewayClient,
     GatewayTrackingEvent,
     get_gateway_client,
 )
 from app.core.config import get_settings
+from app.core.request_context import bind_request_id
 from app.modules.carriers.creds_cache import get_creds as _get_creds
 from app.modules.carriers.integration_log import IntegrationLogRepository
 from app.modules.dispatch.models import OrderStatusHistory

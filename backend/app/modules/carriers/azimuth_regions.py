@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import (
     Boolean,
@@ -27,6 +27,7 @@ from sqlalchemy import (
     Integer,
     SmallInteger,
     String,
+    Table,
     select,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -176,7 +177,7 @@ class AzimuthRegionsRepository:
         # For a destination-side sync we OR-in is_destination but keep the
         # existing is_origin value from the row (excluded.is_origin=false
         # would otherwise unset it).
-        stmt = pg_insert(AzimuthRegion.__table__).values(rows)
+        stmt = pg_insert(cast(Table, AzimuthRegion.__table__)).values(rows)
 
         update_cols: dict[str, Any] = {
             "title": stmt.excluded.title,

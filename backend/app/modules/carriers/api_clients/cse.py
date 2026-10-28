@@ -24,8 +24,9 @@ import httpx
 
 from app.modules.carriers.api_clients.base import CarrierAPIClient, CarrierServiceOption, InvoiceResult
 from app.modules.carriers.cse_error_codes import (
-    CSEWaybillValidationError,
     format_error as _format_cse_error,
+)
+from app.modules.carriers.cse_error_codes import (
     parse_save_waybill_error as _parse_save_waybill_error,
 )
 from app.modules.carriers.pii_mask import mask_pii_text
@@ -492,9 +493,9 @@ class CSEAPIClient(CarrierAPIClient):
         now = time.monotonic()
         hit = _cargo_type_guid_cache.get(cache_key)
         if hit is not None:
-            guid, expires_at = hit
+            cached_guid, expires_at = hit
             if now < expires_at:
-                return guid
+                return cached_guid
             # Fall through — expired entry, refresh below.
         types = self._types_of_cargo(creds)
         guid: str | None = None
@@ -1075,7 +1076,8 @@ class CSEAPIClient(CarrierAPIClient):
             + "</m:documents>"
             + "<m:parameters>"
             + "<m:Key>Parameters</m:Key>"
-            + f"<m:List><m:Key>DocumentType</m:Key><m:Value>{_esc(document_type)}</m:Value><m:ValueType>string</m:ValueType></m:List>"
+            + "<m:List><m:Key>DocumentType</m:Key>"
+            + f"<m:Value>{_esc(document_type)}</m:Value><m:ValueType>string</m:ValueType></m:List>"
             + "<m:List><m:Key>Type</m:Key><m:Value>print</m:Value><m:ValueType>string</m:ValueType></m:List>"
             + name_xml
             + f"<m:List><m:Key>Format</m:Key><m:Value>{_esc(fmt)}</m:Value><m:ValueType>string</m:ValueType></m:List>"
@@ -1368,11 +1370,11 @@ class CSEAPIClient(CarrierAPIClient):
             weight = sum(float(p.get("weight_kg") or 0) for p in packages)
             vol = 0.0
             for p in packages:
-                l = float(p.get("length_cm") or p.get("depth_cm") or 0)
+                length = float(p.get("length_cm") or p.get("depth_cm") or 0)
                 w = float(p.get("width_cm") or 0)
                 h = float(p.get("height_cm") or 0)
-                if l > 0 and w > 0 and h > 0:
-                    vol += (l * w * h) / vol_divisor
+                if length > 0 and w > 0 and h > 0:
+                    vol += (length * w * h) / vol_divisor
         else:
             weight = float(total_weight_kg or 0)
             vol = float(total_volume_weight_kg or 0)
@@ -1971,9 +1973,9 @@ class CSEAPIClient(CarrierAPIClient):
             declared_xml +
             cod_xml +
             cargo_packages_xml +
-            f"</m:Cargo>"
+            "</m:Cargo>"
             + recipient_pvz_xml +
-            f"</m:Recipient>"
+            "</m:Recipient>"
             + reply_email_xml +
             reply_sms_xml +
             f"<m:Sender>"

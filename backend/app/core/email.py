@@ -37,6 +37,7 @@ def send_email(*, to: str, subject: str, html: str) -> None:
     # Port 587 / 25 = plain SMTP with optional STARTTLS upgrade.
     use_ssl = settings.smtp_port == 465
     try:
+        server_ctx: smtplib.SMTP
         if use_ssl:
             server_ctx = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=10)
         else:

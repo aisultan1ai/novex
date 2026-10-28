@@ -615,7 +615,7 @@ class DispatchWorker:
         # body has no obvious id field.
         azimuth_id = ""
         if isinstance(resp, dict):
-            inner = resp.get("data") if isinstance(resp.get("data"), dict) else resp
+            inner: dict = resp["data"] if isinstance(resp.get("data"), dict) else resp
             azimuth_id = str(
                 inner.get("id")
                 or inner.get("courier_order_id")

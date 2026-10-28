@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from enum import Enum, StrEnum
-
 from datetime import datetime
+from enum import Enum, StrEnum
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, String
 from sqlalchemy import Enum as SqlEnum

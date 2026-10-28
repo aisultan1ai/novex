@@ -50,7 +50,7 @@ class _RecalcOverrides:
         self.quantity = quantity
 
     @classmethod
-    def from_payload(cls, payload: CseRecalcRequest) -> "_RecalcOverrides":
+    def from_payload(cls, payload: CseRecalcRequest) -> _RecalcOverrides:
         return cls(
             weight_kg=float(payload.weight_kg) if payload.weight_kg is not None else None,
             width_cm=float(payload.width_cm) if payload.width_cm is not None else None,
@@ -60,7 +60,7 @@ class _RecalcOverrides:
         )
 
     @classmethod
-    def from_order_draft(cls, order_draft: OrderDraft) -> "_RecalcOverrides":
+    def from_order_draft(cls, order_draft: OrderDraft) -> _RecalcOverrides:
         """Read the currently persisted first package as an override so a
         post-save recalc uses the same numbers that were just written."""
         if not order_draft.packages:
@@ -760,7 +760,6 @@ class OrdersService:
         shipment = db.scalar(
             _select(Shipment).where(Shipment.order_draft_id == draft_id)
         )
-        old_waybill = shipment.carrier_tracking_number if shipment else None
         if shipment and shipment.carrier_tracking_number:
             try:
                 from app.core.carrier_gateway_client import get_gateway_client
@@ -910,7 +909,7 @@ class OrdersService:
         delivery_type: str,
         insurance: bool,
         declared_value: float,
-        overrides: "_RecalcOverrides | None" = None,
+        overrides: _RecalcOverrides | None = None,
     ):
         """Shared helper for the preview endpoint + the persist step at
         checkout. Returns (carrier_price, price_with_markup, currency) on
@@ -978,7 +977,8 @@ class OrdersService:
 
         # Services are mutually exclusive per CSE error 05021.
         from app.modules.carriers.api_clients.cse import (
-            CSEAPIClient, _CSE_SERVICE_GUIDS,
+            _CSE_SERVICE_GUIDS,
+            CSEAPIClient,
         )
         service_guids: list[str] = []
         if insurance:
@@ -1139,7 +1139,9 @@ class OrdersService:
         old_price = order_draft.price_snapshot
         order_draft.carrier_price_snapshot = Decimal(str(carrier_price))
         order_draft.price_snapshot = Decimal(str(price))
-        order_draft.markup_amount_snapshot = (Decimal(str(price)) - Decimal(str(carrier_price))).quantize(Decimal("0.01"))
+        order_draft.markup_amount_snapshot = (
+            Decimal(str(price)) - Decimal(str(carrier_price))
+        ).quantize(Decimal("0.01"))
         order_draft.currency_snapshot = currency
         logger.info(
             "persist recalc: draft=%s carrier=%s old=%s new=%s",

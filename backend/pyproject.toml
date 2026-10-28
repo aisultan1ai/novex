@@ -36,9 +36,10 @@ dependencies = [
 dev = [
     "pytest>=9.0,<10.0",
     "pytest-asyncio>=1.4,<2.0",
-    "ruff>=0.6,<1.0",
+    # Pinned: new ruff / mypy releases add rules and turn CI red with no code change.
+    "ruff==0.17.3",
     "black>=26.0,<27.0",
-    "mypy>=1.10,<2.0"
+    "mypy==1.20.2"
 ]
 
 [tool.setuptools]
@@ -61,12 +62,16 @@ select = ["E", "F", "I", "UP", "B"]
 # B008: FastAPI uses Depends() as default arg — legitimate pattern.
 # UP046: Generic[T] in Pydantic BaseModel subclass — new syntax breaks Pydantic v2.
 # B904: pre-existing raise-without-from in HTTP error handlers — not a regression risk.
-ignore = ["B008", "UP046", "B904"]
+# UP042: (str, Enum) → StrEnum changes str()/format() output — not a mechanical fix.
+ignore = ["B008", "UP046", "B904", "UP042"]
 
 [tool.ruff.lint.per-file-ignores]
 # HTML email templates contain inline styles that cannot be line-wrapped.
 "app/modules/identity/service.py" = ["E501"]
 "app/core/email_templates.py" = ["E501"]
+# Translation / error-message dictionaries: one message per line, cannot be wrapped.
+"app/core/i18n.py" = ["E501"]
+"app/modules/carriers/cse_error_codes.py" = ["E501"]
 # Alembic migration files contain SQL inside f-strings that cannot be line-wrapped.
 "migrations/versions/*.py" = ["E501"]
 # workers/main.py imports ORM models after sentinel constants (intentional ordering).

@@ -218,9 +218,12 @@ class ContractsService:
             .offset((page - 1) * size).limit(size)
         ).all())
         sub = q.subquery()
-        sums = dict(db.execute(
-            select(sub.c.status, func.coalesce(func.sum(sub.c.amount), 0)).group_by(sub.c.status)
-        ).all())
+        sums: dict[str, Decimal] = {
+            status: amount
+            for status, amount in db.execute(
+                select(sub.c.status, func.coalesce(func.sum(sub.c.amount), 0)).group_by(sub.c.status)
+            ).all()
+        }
         totals = {
             "unpaid": Decimal(sums.get(CHARGE_UNPAID, 0)),
             "paid": Decimal(sums.get(CHARGE_PAID, 0)),

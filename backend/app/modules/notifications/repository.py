@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from app.core.i18n import Bi, resolve
 from app.modules.notifications.models import Notification
 
-
 logger = logging.getLogger(__name__)
 
 

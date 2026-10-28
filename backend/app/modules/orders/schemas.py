@@ -163,7 +163,7 @@ class UpdateShipmentDetailsRequest(BaseModel):
     pd_consent: bool = False
 
     @model_validator(mode="after")
-    def _validate_pickup(self) -> "UpdateShipmentDetailsRequest":
+    def _validate_pickup(self) -> UpdateShipmentDetailsRequest:
         if not self.pickup_requested:
             # Wipe stale pickup fields when the flag is off so a toggle-off
             # never leaves orphan values in the DB.
@@ -185,7 +185,7 @@ class UpdateShipmentDetailsRequest(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def _validate_pvz_for_delivery_type(self) -> "UpdateShipmentDetailsRequest":
+    def _validate_pvz_for_delivery_type(self) -> UpdateShipmentDetailsRequest:
         sender_leg_wh = self.delivery_type in (
             "warehouse_to_door", "warehouse_to_warehouse"
         )
@@ -339,7 +339,7 @@ class ReschedulePickupResponse(BaseModel):
     "already_scheduled_new" (если dispatch уже стоял в очереди).
     """
     outcome: str
-    order: "OrderDraftResponse"
+    order: OrderDraftResponse
 
 
 class CancelOrderResponse(BaseModel):

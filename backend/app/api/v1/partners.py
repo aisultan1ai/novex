@@ -7,9 +7,9 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from app.core.i18n import translate
 from app.core.config import get_settings
 from app.core.email import send_email
+from app.core.i18n import translate
 from app.core.limiter import limiter
 
 logger = logging.getLogger(__name__)

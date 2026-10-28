@@ -5,14 +5,13 @@ import pytest
 
 from app.modules.carriers.api_clients.cse import extract_return
 from app.modules.carriers.cse_error_codes import (
-    CSEErrorCategory,
     SAVE_WAYBILL_OFFICE_TEXT_MARKERS,
+    CSEErrorCategory,
     category,
     classify_freeform_error,
     describe,
     format_error,
 )
-
 
 _ENVELOPE_TEMPLATE = (
     '<?xml version="1.0" encoding="UTF-8"?>'
@@ -31,17 +30,17 @@ _ENVELOPE_TEMPLATE = (
 
 def _error_envelope(method: str, code: str, info: str = "") -> str:
     info_xml = (
-        '<m:List><m:Key>Info</m:Key><m:Value>{info}</m:Value>'
+        f'<m:List><m:Key>Info</m:Key><m:Value>{info}</m:Value>'
         '<m:ValueType>string</m:ValueType></m:List>'
-    ).format(info=info) if info else ""
+    ) if info else ""
     body = (
         '<m:Properties>'
         '<m:Key>Error</m:Key><m:Value>true</m:Value>'
-        '<m:List><m:Key>Description</m:Key><m:Value>{code}</m:Value>'
+        f'<m:List><m:Key>Description</m:Key><m:Value>{code}</m:Value>'
         '<m:ValueType>string</m:ValueType></m:List>'
-        '{info}'
+        f'{info_xml}'
         '</m:Properties>'
-    ).format(code=code, info=info_xml)
+    )
     return _ENVELOPE_TEMPLATE.format(method=method, body=body)
 
 

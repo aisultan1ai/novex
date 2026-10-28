@@ -148,6 +148,8 @@ class TariffRequestsService:
         if service is None or service.carrier_id != carrier_id:
             raise NotFoundError("Услуга не найдена")
         carrier = db.get(Carrier, carrier_id)
+        if carrier is None:
+            raise NotFoundError("Перевозчик не найден")
         return carrier, service
 
     def get(self, db: Session, request_id: int) -> TariffChangeRequest:

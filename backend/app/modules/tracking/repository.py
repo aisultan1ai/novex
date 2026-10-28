@@ -41,7 +41,7 @@ class TrackingRepository:
         db: Session,
         *,
         order_draft_id: int,
-        keys: list[tuple[str | None, datetime]],
+        keys: Sequence[tuple[str | None, datetime]],
     ) -> set[tuple[str | None, datetime]]:
         """Return the subset of (carrier_status, occurred_at) pairs that are
         already stored for this order. One SELECT for the whole batch."""

@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import logging
 import secrets
+
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.common.time_utils import utcnow
 from app.core.email import send_email
-from app.core.i18n import current_locale, locale_is_explicit, normalize_locale, pick
 from app.core.exceptions import ConflictError, NotFoundError, UnauthorizedError
+from app.core.i18n import current_locale, locale_is_explicit, normalize_locale, pick
 from app.core.redis import get_redis
 from app.core.security import (
     ACCESS_TOKEN_EXPIRE_MINUTES,

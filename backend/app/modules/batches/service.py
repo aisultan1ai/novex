@@ -208,6 +208,8 @@ class BatchesService:
                     )
                     _orders.proceed_to_checkout(db, user_id=user_id, draft_id=draft.draft_id, recalc=False)
                     order = db.get(OrderDraft, draft.draft_id)
+                    if order is None:
+                        raise NotFoundError("Заказ не найден")
                     order.batch_id = batch.id
                     db.commit()
                 except NovexException as exc:

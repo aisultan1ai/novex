@@ -118,7 +118,10 @@ def test_upload_proof_reads_file_and_runs_off_event_loop(client):
     with (
         patch("app.api.v1.payments.order_repo.get_order_draft_by_id", return_value=SimpleNamespace(user_id=1)),
         patch("app.api.v1.payments.payment_svc.assert_payment_accepts_proof"),
-        patch("app.api.v1.payments.payment_svc.submit_proof", return_value=SimpleNamespace(id=5, review_status="pending")),
+        patch(
+            "app.api.v1.payments.payment_svc.submit_proof",
+            return_value=SimpleNamespace(id=5, review_status="pending"),
+        ),
         patch("app.api.v1.payments.get_storage", return_value=storage),
         patch("app.modules.notifications.staff.notify_staff"),
     ):

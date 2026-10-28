@@ -92,7 +92,7 @@ def _fetch_cse_states(url: str, login: str, password: str, doc_type: str) -> lis
 
 
 def _audit_cse(url: str, login: str, password: str) -> None:
-    from app.modules.carriers.polling.cse_adapter import _map_status, _UNKNOWN_STATUS
+    from app.modules.carriers.polling.cse_adapter import _UNKNOWN_STATUS, _map_status
 
     print(f"\n{'='*70}\n  CSE — прогон {url}\n{'='*70}")
     all_states: dict[str, set[str]] = {}
@@ -145,6 +145,7 @@ def _audit_db(carrier_filter: str | None) -> None:
     from datetime import timedelta
 
     from sqlalchemy import select
+
     from app.common.time_utils import utcnow
     from app.core.db import SessionLocal
     from app.modules.tracking.models import TrackingEvent

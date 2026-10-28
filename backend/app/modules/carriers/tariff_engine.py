@@ -27,14 +27,14 @@ from typing import TYPE_CHECKING
 
 import httpx
 
+from app.core.config import get_settings
+from app.modules.carriers.cse_geography import city_to_postcode_geo, get_city_guid
+from app.modules.carriers.zone_mapper import get_zone, is_known_city
+
 # Shared async client for live carrier quote calls (Exline, CSE). Bounds the
 # number of outbound sockets even under bursty quote traffic — without this,
 # every request spawned a fresh httpx.AsyncClient with no keepalive pool.
 _LIVE_HTTP_LIMITS = httpx.Limits(max_keepalive_connections=20, max_connections=40)
-
-from app.core.config import get_settings
-from app.modules.carriers.cse_geography import city_to_postcode_geo, get_city_guid
-from app.modules.carriers.zone_mapper import get_zone, is_known_city
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -261,9 +261,10 @@ async def _resolve_azimuth_route_async(
     fallback_zone = get_zone(from_city, to_city)
 
     from sqlalchemy import select as _select
+
     from app.modules.carriers.azimuth_regions import AzimuthRegion, normalize_title
 
-    async def _lookup(city: str, direction_col) -> "AzimuthRegion | None":
+    async def _lookup(city: str, direction_col) -> AzimuthRegion | None:
         norm = normalize_title(city)
         if not norm:
             return None

@@ -8,10 +8,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.i18n import Bi, translate
 from app.core.db import get_db
 from app.core.dependencies import get_current_carrier_id, require_carrier
 from app.core.excel import MAX_EXPORT_ROWS, build_xlsx_response, fmt_dt
+from app.core.i18n import Bi, translate
 from app.core.limiter import limiter
 from app.core.storage import MAX_FILE_SIZE, get_storage
 from app.modules.carriers.models import (
@@ -782,7 +782,11 @@ def reject_order(
         )
 
     db.commit()
-    return {"order_id": order.id, "status": order.status, "message": translate("Заказ отклонён, администраторы уведомлены")}
+    return {
+        "order_id": order.id,
+        "status": order.status,
+        "message": translate("Заказ отклонён, администраторы уведомлены"),
+    }
 
 
 @router.post("/orders/{order_id}/pod", summary="Загрузить подтверждение доставки (POD)")
@@ -838,7 +842,8 @@ def upload_pod(
         if not can_transition(old_status, "delivered"):
             raise HTTPException(
                 409,
-                f"Заказ в статусе «{old_status}» — POD можно загрузить, но перевод в «delivered» невозможен. Обновите страницу.",
+                f"Заказ в статусе «{old_status}» — POD можно загрузить, "
+                "но перевод в «delivered» невозможен. Обновите страницу.",
             )
         order.status = "delivered"
         db.add(OrderStatusHistory(

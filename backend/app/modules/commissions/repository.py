@@ -116,5 +116,5 @@ class CommissionsRepository:
             "total_gross": row.total_gross,
             "total_commission": row.total_commission,
             "total_carrier_payout": row.total_carrier_payout,
-            "count": max(int(row.count), 0),
+            "count": max(int(row._mapping["count"]), 0),
         }

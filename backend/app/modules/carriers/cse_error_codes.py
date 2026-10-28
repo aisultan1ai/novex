@@ -18,6 +18,7 @@ jewellery items) — no numeric code, only text.
 """
 from __future__ import annotations
 
+import re as _re
 from enum import Enum
 
 
@@ -310,7 +311,6 @@ def classify_freeform_error(text: str, markers: tuple[tuple[str, str], ...]) -> 
 
 # Row references appear as "в строке: [12]" / "в строке: 5" / "строка 3".
 # CSE syntax is a bit loose — cover the common shapes.
-import re as _re
 
 _ROW_RE = _re.compile(
     r"в\s+строке\s*[:\-]?\s*\[?\s*(\d+)\s*\]?"

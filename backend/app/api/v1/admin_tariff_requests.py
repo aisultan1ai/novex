@@ -83,7 +83,9 @@ def approve(
     except ValidationError as exc:
         raise HTTPException(400, str(exc))
     _audit.log(db, actor=admin, action="tariff_request.approve", resource_type="tariff_request", resource_id=r.id,
-               new_value={"status": r.status, "applied_from": r.applied_from.isoformat(), "rows": len(r.applied_rows)})
+               new_value={"status": r.status,
+                          "applied_from": r.applied_from.isoformat() if r.applied_from else None,
+                          "rows": len(r.applied_rows or [])})
     db.commit()
     return _out(db, r)
 

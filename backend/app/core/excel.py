@@ -12,9 +12,9 @@ Design notes:
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, datetime
 from io import BytesIO
-from typing import Iterable
 from urllib.parse import quote
 
 from fastapi import HTTPException

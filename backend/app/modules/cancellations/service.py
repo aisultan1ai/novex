@@ -521,7 +521,7 @@ class CancellationRequestsService:
         from app.modules.batches.pickup import grouped_batch
         group = grouped_batch(db, order)
         if group is not None:
-            invoice_id = group.carrier_pickup_number
+            invoice_id = group.carrier_pickup_number or invoice_id
 
         creds = CarrierAPICredentialsRepository().get_by_carrier_code(
             db, order.carrier_code_snapshot

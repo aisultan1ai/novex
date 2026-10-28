@@ -28,7 +28,7 @@ _DISPOSABLE_DOMAINS: frozenset[str] = frozenset({
     "armyspy.com", "cuvox.de", "dayrep.com", "einrot.com", "fleckens.hu",
     "gustr.com", "jourrapide.com", "rhyta.com", "superrito.com",
     "teleworm.us", "10minutemail.com", "10minutemail.net", "10mail.org",
-    "mailnesia.com", "mailnull.com", "spambog.com", "spambog.ru",
+    "mailnesia.com", "spambog.com", "spambog.ru",
     "getnada.com", "filzmail.com", "binkmail.com", "bobmail.info",
     "chammy.info", "devnullmail.com", "dump-email.info",
 })

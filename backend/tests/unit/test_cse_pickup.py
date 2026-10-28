@@ -1,7 +1,6 @@
 """P1-1: SaveDocuments — courier pickup request."""
 from __future__ import annotations
 
-import re
 from unittest.mock import patch
 
 import pytest

@@ -8,11 +8,9 @@
 from __future__ import annotations
 
 import re
-import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
 from app.modules.carriers.api_clients.cse import CSEAPIClient
-
 
 _NS = 'xmlns:m="http://www.cargo3.ru"'
 

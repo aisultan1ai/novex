@@ -4,11 +4,11 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 import sys
-import logging
-import xml.etree.ElementTree as ET
 import warnings
+import xml.etree.ElementTree as ET
 
 warnings.filterwarnings("ignore")
 
@@ -27,16 +27,13 @@ import httpx
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app.modules.carriers.api_clients.cse import (
-    CSEAPIClient,
-    build_envelope,
-    extract_return,
-    list_items,
-    fields_of,
-    find_text,
     _CSE_CURRENCY_GUID_TO_ISO,
     _CSE_CURRENCY_NAME_NORMALISE,
     DEFAULT_API_URL,
-    TEST_API_URL,
+    CSEAPIClient,
+    build_envelope,
+    fields_of,
+    find_text,
 )
 
 # ─── Настройки подключения ────────────────────────────────────────────────────
@@ -110,9 +107,9 @@ def parse_and_show_currencies(xml_text: str, label: str) -> None:
     ) else ""
     _NM = "{http://www.cargo3.ru}"
 
-    body = root.find(f"{{http://schemas.xmlsoap.org/soap/envelope/}}Body")
+    body = root.find("{http://schemas.xmlsoap.org/soap/envelope/}Body")
     if body is None:
-        body = root.find(f"{{http://www.w3.org/2003/05/soap-envelope}}Body")
+        body = root.find("{http://www.w3.org/2003/05/soap-envelope}Body")
     if body is None:
         print("  No SOAP Body found")
         print(f"  Raw (first 800):\n{xml_text[:800]}")
@@ -130,7 +127,7 @@ def parse_and_show_currencies(xml_text: str, label: str) -> None:
     # Find CalcResponse
     calc_resp = body.find(f"{_NM}CalcResponse")
     if calc_resp is None:
-        print(f"  No CalcResponse in body")
+        print("  No CalcResponse in body")
         print(f"  Body children: {[el.tag for el in body]}")
         return
 
@@ -163,7 +160,7 @@ def parse_and_show_currencies(xml_text: str, label: str) -> None:
             if f.get("AdditionalService") is True:
                 continue
 
-            tariff_guid_raw = find_text(tariff_item, "Value")
+            tariff_guid_raw = find_text(tariff_item, "Value")  # noqa: F841 — kept for manual debugging
             total = f.get("Total") or f.get("Price")
             urgency_name = f.get("UrgencyName") or f.get("Service") or "?"
             currency_name_raw = (f.get("CurrencyName") or "").strip()

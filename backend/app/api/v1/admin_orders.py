@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 from datetime import datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -296,7 +297,7 @@ _STATUS_LABELS_RU: dict[str, str] = {
 }
 
 
-def _party_by_role(parties: list, role: str) -> object | None:
+def _party_by_role(parties: list, role: str) -> Any | None:
     for p in parties:
         if p.role == role:
             return p

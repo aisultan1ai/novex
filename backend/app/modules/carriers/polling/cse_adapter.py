@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from datetime import UTC, datetime
 
 from app.common.log_ratelimit import log_once_per
@@ -237,9 +236,8 @@ class CSEPollingAdapter(CarrierPollingAdapter):
     carrier_code = "cse"
 
     def fetch_status(self, tracking_number: str, creds: dict) -> list[TrackingEventData]:
-        from app.modules.carriers.api_clients.cse import DEFAULT_API_URL, CSEAPIClient
-
         from app.core.config import get_settings as _get_settings
+        from app.modules.carriers.api_clients.cse import DEFAULT_API_URL, CSEAPIClient
         _s = _get_settings()
         login = creds.get("login") or _s.cse_login
         password = creds.get("password") or _s.cse_password

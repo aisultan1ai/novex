@@ -24,7 +24,6 @@ from app.modules.quotes.schemas import (
     ShippingQuoteResponse,
 )
 
-
 _TOKEN_TTL_HOURS = 24
 
 logger = logging.getLogger(__name__)
