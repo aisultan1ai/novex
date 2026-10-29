@@ -66,7 +66,9 @@ class CarrierGatewayClient:
             headers["X-Request-Id"] = rid
         return headers
 
-    def _post_with_retry(self, url: str, *, json: dict, timeout: int) -> httpx.Response:
+    def _post_with_retry(
+        self, url: str, *, json: dict, timeout: int, creates: bool = False,
+    ) -> httpx.Response:
         """POST with one automatic retry on stale-connection errors.
 
         httpx keeps TCP connections alive in a pool. If the carrier-gateway
@@ -74,10 +76,16 @@ class CarrierGatewayClient:
         request raises RemoteProtocolError / ConnectError with an empty or
         misleading message. We catch those, close the client, open a fresh
         one, and retry once so the dispatch job doesn't fail spuriously.
+
+        ``creates=True`` (создание накладной / заказа у перевозчика): повтор только
+        при ConnectError — запрос точно не ушёл. После RemoteProtocolError шлюз
+        мог уже создать накладную; повтор решает dispatch, проверив её у
+        перевозчика (find_invoice).
         """
+        retry_on = (httpx.ConnectError,) if creates else (httpx.RemoteProtocolError, httpx.ConnectError)
         try:
             return self._client.post(url, json=json, headers=self._headers(), timeout=timeout)
-        except (httpx.RemoteProtocolError, httpx.ConnectError) as exc:
+        except retry_on as exc:
             logger.warning("Gateway stale-connection error, reopening client and retrying: %r", exc)
             try:
                 self._client.close()
@@ -93,6 +101,7 @@ class CarrierGatewayClient:
             f"{self._base_url}/invoke/create-invoice",
             json={"carrier_code": carrier_code, "order_data": order_data, "creds": creds},
             timeout=_DISPATCH_TIMEOUT,
+            creates=True,
         )
         self._raise_for_carrier_error(resp)
         data = resp.json()
@@ -146,12 +155,23 @@ class CarrierGatewayClient:
         self._raise_for_carrier_error(resp)
         return base64.b64decode(resp.json()["waybill_pdf_b64"])
 
+    def find_invoice(self, carrier_code: str, reference: str, creds: dict) -> str | None:
+        """Номер уже созданной накладной по нашему номеру заказа, или None."""
+        resp = self._post_with_retry(
+            f"{self._base_url}/invoke/find-invoice",
+            json={"carrier_code": carrier_code, "reference": reference, "creds": creds},
+            timeout=_TRACKING_TIMEOUT,
+        )
+        self._raise_for_carrier_error(resp)
+        return resp.json().get("waybill_number")
+
     def create_pickup_group(self, carrier_code: str, group: dict, creds: dict) -> str:
         """Общий заказ на забор для пакета; возвращает номер заказа у перевозчика."""
         resp = self._post_with_retry(
             f"{self._base_url}/invoke/create-pickup-group",
             json={"carrier_code": carrier_code, "group": group, "creds": creds},
             timeout=_DISPATCH_TIMEOUT,
+            creates=True,
         )
         self._raise_for_carrier_error(resp)
         return resp.json()["order_number"]

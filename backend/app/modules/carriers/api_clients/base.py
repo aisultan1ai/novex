@@ -60,6 +60,14 @@ class CarrierAPIClient(ABC):
         """Отменить накладную. Возвращает True при успехе."""
         ...
 
+    def find_invoice_by_reference(self, reference: str, creds: dict) -> str | None:
+        """Номер уже созданной накладной по нашему номеру заказа (NOVEX-000030) или None.
+
+        Для безопасного повтора отправки после таймаута. Поддерживает не каждый
+        перевозчик.
+        """
+        raise NotImplementedError(f"{type(self).__name__} does not support lookup by reference")
+
     def create_pickup_group(self, group: dict, creds: dict) -> str:
         """Один заказ на забор для нескольких накладных («Несколько отправлений»).
 

@@ -228,3 +228,22 @@ def test_notification_failure_does_not_undo_dispatch(patched, monkeypatch):
 
     assert job.status == DispatchJobStatus.COMPLETED
     assert order.status == "sent_to_carrier"
+
+
+def test_pdf_is_fetched_only_after_waybill_is_committed(patched, shipment, monkeypatch):
+    """CSE: PDF скачивается после commit номера — сбой печати не ведёт к повторной отправке."""
+    job, order = _make_job(), _make_order()
+    db = _make_db(job, order)
+    patched.carrier.return_value = svc._DispatchOutcome(tracking_number="WB-1", barcode="WB-1", fetch_pdf=True)
+    events: list[str] = []
+    db.commit.side_effect = lambda: events.append("commit")
+    monkeypatch.setattr(
+        svc.DispatchWorker, "_fetch_waybill_pdf",
+        lambda self, db, order, number: events.append(f"pdf:{number}"),
+    )
+
+    svc.DispatchWorker()._process_job(db, job)
+
+    assert job.status == DispatchJobStatus.COMPLETED and order.status == "sent_to_carrier"
+    assert "pdf:WB-1" in events
+    assert events.index("pdf:WB-1") > events.index("commit", 1)  # после commit отправки

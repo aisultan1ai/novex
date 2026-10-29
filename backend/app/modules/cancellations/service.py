@@ -498,6 +498,55 @@ class CancellationRequestsService:
             request=CancellationRequestResponse.model_validate(req),
         )
 
+    def cancel_for_refund(self, db: Session, *, order, admin_id: int, reason: str) -> None:
+        """Отмена заказа перед возвратом денег админом. НЕ коммитит.
+
+        Накладная, если она уже есть, сначала отменяется у перевозчика: иначе
+        заказ отменён только в Novex, а курьер приедет. Не отменилась — возврат
+        не оформляется (админ отменяет у перевозчика и подтверждает заявку на
+        отмену, потом возврат).
+        """
+        from app.modules.shipments.models import Shipment
+
+        if order.status not in _CANCELLABLE_STATUSES:
+            raise ValidationError(
+                f"Нельзя отменить возвратом заказ в статусе '{order.status}'. "
+                "Проведите заказ через соответствующие переходы состояния "
+                "(например, return_requested → return_in_progress → returned) "
+                "перед оформлением возврата средств."
+            )
+        has_waybill = db.scalar(
+            select(Shipment.id).where(
+                Shipment.order_draft_id == order.id,
+                Shipment.carrier_tracking_number.is_not(None),
+            )
+        )
+        if has_waybill is not None:
+            if order.carrier_code_snapshot not in _CARRIERS_WITH_CANCEL_API:
+                raise ValidationError(
+                    "У перевозчика нет API отмены — сначала отмените накладную у перевозчика "
+                    "и подтвердите заявку на отмену, затем оформите возврат."
+                )
+            ok, err = self._try_api_cancel(db, order)
+            if not ok:
+                logger.warning(
+                    "Refund blocked — carrier did not cancel the waybill: order_id=%s carrier=%s error=%s",
+                    order.id, order.carrier_code_snapshot, err,
+                )
+                raise ValidationError(
+                    "Перевозчик не отменил накладную — возврат не оформлен. Отмените накладную "
+                    "у перевозчика и повторите."
+                )
+        self._finalize_cancellation(
+            db,
+            order=order,
+            request=None,
+            reason=reason,
+            actor_user_id=admin_id,
+            source="admin_refund",
+            notify_admins=False,  # возврат оформляет сам админ
+        )
+
     def _try_api_cancel(self, db: Session, order) -> tuple[bool, str | None]:
         """Return (ok, error_message). ok=False means either the API refused
         or the network failed — caller decides between finalize and fallback."""

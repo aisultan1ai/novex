@@ -424,14 +424,16 @@ export default function AdminPaymentsPage() {
                       </>
                     )}
 
-                    {p.status === "paid" && (
+                    {(p.status === "paid" || p.status === "refund_pending") && (
                       <>
                         <button
                           onClick={() => setRefundId(refundId === p.id ? null : p.id)}
                           disabled={actionLoading}
                           style={styles.btnRefund}
+                          title={p.status === "paid" ? t("refundPaidHint") : undefined}
                         >
-                          {t("refund")}
+                          {/* «К возврату»: заказ уже отменён — админ подтверждает, что деньги вернул. */}
+                          {p.status === "refund_pending" ? t("refundDone") : t("refund")}
                         </button>
                         {refundId === p.id && (
                           <div style={{ display: "flex", gap: 6, marginTop: 4 }}>

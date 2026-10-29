@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import base64
 import re
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -199,3 +199,84 @@ class TestDelete:
         with patch("app.modules.carriers.api_clients.cse.httpx.post", boom):
             ok = CSEAPIClient().delete_document(WAYBILL, "r", "c", "p", CREDS)
         assert ok is False
+
+
+# ── Поиск накладной по нашему ClientNumber (безопасный повтор отправки) ──────
+
+
+def _lookup_response(inner: str) -> str:
+    return _envelope("Tracking", f"<m:List><m:Key>NOVEX-000030</m:Key>{inner}</m:List>")
+
+
+def _props(**kw) -> str:
+    return "".join(
+        f"<m:Properties><m:Key>{k}</m:Key><m:Value>{v}</m:Value><m:ValueType>string</m:ValueType></m:Properties>"
+        for k, v in kw.items()
+    )
+
+
+class TestFindByClientNumber:
+    def _find(self, text):
+        captured = {}
+
+        def fake(url, content, headers, timeout):
+            captured["body"] = content.decode()
+            return _Resp(text)
+
+        with patch("app.modules.carriers.api_clients.cse.httpx.post", fake):
+            return CSEAPIClient().find_invoice_by_reference("NOVEX-000030", CREDS), captured["body"]
+
+    def test_request_searches_strictly_by_client_number(self):
+        _, body = self._find(_lookup_response(_error_props("04020")))
+        assert "<m:Key>NumberType</m:Key><m:Value>ClientNumber</m:Value>" in body
+        assert "<m:Key>OnlySelectedType</m:Key><m:Value>true</m:Value>" in body
+        assert "<m:Key>DocumentType</m:Key><m:Value>Waybill</m:Value>" in body
+        assert "<m:List><m:Key>NOVEX-000030</m:Key></m:List>" in body
+
+    def test_found_returns_cse_number(self):
+        number, _ = self._find(_lookup_response(_props(DocumentType="Waybill", Number=WAYBILL, DeletionMark="false")))
+        assert number == WAYBILL
+
+    def test_not_found_returns_none(self):
+        assert self._find(_lookup_response(_error_props("04020")))[0] is None
+
+    def test_marked_for_deletion_is_ignored(self):
+        assert self._find(_lookup_response(_props(Number=WAYBILL, DeletionMark="true")))[0] is None
+
+    def test_other_error_raises(self):
+        with pytest.raises(RuntimeError, match="02010"):
+            self._find(_lookup_response(_error_props("02010")))
+
+
+def test_create_invoice_without_pdf_skips_print_form():
+    client = CSEAPIClient()
+    with (
+        patch.object(CSEAPIClient, "create_waybill", return_value=WAYBILL),
+        patch.object(CSEAPIClient, "get_print_form") as print_form,
+    ):
+        result = client.create_invoice({"order_id": 1, "with_pdf": False}, CREDS)
+        assert result.waybill_number == WAYBILL and result.waybill_pdf_bytes is None
+        print_form.assert_not_called()
+        client.create_invoice({"order_id": 1}, CREDS)
+        print_form.assert_called_once()
+
+
+def test_gateway_create_is_not_retried_after_protocol_error():
+    """После обрыва соединения шлюз мог уже создать накладную — сам вызов не повторяем."""
+    import httpx
+
+    from app.core.carrier_gateway_client import CarrierGatewayClient
+
+    gw = CarrierGatewayClient.__new__(CarrierGatewayClient)
+    gw._base_url, gw._secret = "http://gw.invalid", "s"
+    gw._client = MagicMock()
+    gw._client.post.side_effect = httpx.RemoteProtocolError("server disconnected")
+    with pytest.raises(httpx.RemoteProtocolError):
+        gw.create_invoice("cse", {"order_id": 1}, CREDS)
+    assert gw._client.post.call_count == 1
+
+    gw._client = MagicMock()
+    gw._client.post.side_effect = [httpx.RemoteProtocolError("stale"), MagicMock(status_code=200)]
+    with patch("app.core.carrier_gateway_client.httpx.Client", return_value=gw._client):
+        gw.test_connection("cse", CREDS)  # чтение — повтор по-прежнему разрешён
+    assert gw._client.post.call_count == 2

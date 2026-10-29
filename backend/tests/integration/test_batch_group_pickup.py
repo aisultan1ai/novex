@@ -46,6 +46,7 @@ PARENT = "666-0000071340"
 def gateway():
     gw = MagicMock()
     gw.create_pickup_group.return_value = PARENT
+    gw.find_invoice.return_value = None
     gw.create_invoice.side_effect = lambda code, data, creds: SimpleNamespace(
         waybill_number=f"666-0017870-{data['order_id']:08d}", carrier_invoice_id=None, waybill_pdf_bytes=None,
     )

@@ -1591,6 +1591,45 @@ class CSEAPIClient(CarrierAPIClient):
         deduped.sort(key=lambda e: e.get("occurred_at", ""))
         return deduped
 
+    def find_waybill_by_client_number(self, client_number: str, creds: dict) -> str | None:
+        """Номер живой накладной CSE с нашим ClientNumber (NOVEX-000030) или None.
+
+        Нужен для безопасного повтора отправки: если прошлый вызов
+        SaveWaybillOffice дошёл до CSE, но ответ потерялся (таймаут), повтор
+        берёт уже созданную накладную, а не создаёт вторую.
+
+        Tracking с NumberType=ClientNumber + OnlySelectedType=true ищет строго по
+        клиентскому номеру; в ответе Key = наш номер, номер CSE — в Properties
+        Number. Отменённая накладная не находится (04020). Проверено на тестовом
+        контуре 2026-10-29. Сетевые ошибки и ошибки CSE пробрасываются: «не
+        смогли проверить» ≠ «накладной нет».
+        """
+        inner = (
+            self._auth(creds)
+            + "<m:documents>"
+            + "<m:Key>Documents</m:Key>"
+            + _prop("DocumentType", "Waybill")
+            + _prop("NumberType", "ClientNumber")
+            + "<m:Properties><m:Key>OnlySelectedType</m:Key><m:Value>true</m:Value>"
+            + "<m:ValueType>boolean</m:ValueType></m:Properties>"
+            + f"<m:List><m:Key>{_esc(client_number)}</m:Key></m:List>"
+            + "</m:documents>"
+            + "<m:parameters><m:Key>Parameters</m:Key></m:parameters>"
+        )
+        ret = self._post("Tracking", inner, creds)
+        for doc_item in list_items(ret):
+            err = self._extract_cse_error(doc_item)
+            if err is not None:
+                if err[0] in _CSE_NOT_FOUND_CODES:
+                    continue
+                raise RuntimeError(f"CSE Tracking by ClientNumber error: code={err[0]} info={err[1]!r}")
+            props = {find_text(p, "Key"): find_text(p, "Value") for p in props_of(doc_item)}
+            if props.get("DeletionMark", "").lower() == "true":
+                continue
+            if props.get("Number"):
+                return props["Number"]
+        return None
+
     # ── Calc ──────────────────────────────────────────────────────────────────
 
     def calc(
@@ -2236,10 +2275,14 @@ class CSEAPIClient(CarrierAPIClient):
             waybill_number, order_data.get("order_id"),
         )
         pdf_bytes: bytes | None = None
-        try:
-            pdf_bytes = self.get_print_form(waybill_number, creds)
-        except Exception as exc:
-            logger.warning("CSE PDF fetch failed (non-fatal): %s", exc)
+        # with_pdf=False — dispatch скачивает PDF отдельным шагом, когда номер
+        # уже сохранён: печать (до нескольких запросов) не должна растягивать
+        # вызов создания до таймаута бэкенда.
+        if order_data.get("with_pdf", True):
+            try:
+                pdf_bytes = self.get_print_form(waybill_number, creds)
+            except Exception as exc:
+                logger.warning("CSE PDF fetch failed (non-fatal): %s", exc)
         return InvoiceResult(
             waybill_number=waybill_number,
             carrier_invoice_id=waybill_number,
@@ -2248,6 +2291,10 @@ class CSEAPIClient(CarrierAPIClient):
 
     def get_invoice_pdf(self, invoice_id: str, creds: dict) -> bytes:
         return self.get_print_form(invoice_id, creds)
+
+    def find_invoice_by_reference(self, reference: str, creds: dict) -> str | None:
+        # create_waybill передаёт ClientNumber = order_reference[:20].
+        return self.find_waybill_by_client_number(reference[:20], creds)
 
     def cancel_invoice(self, invoice_id: str, creds: dict) -> bool:
         return self.delete_document(

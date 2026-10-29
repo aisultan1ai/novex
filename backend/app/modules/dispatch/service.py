@@ -60,6 +60,14 @@ class _DispatchOutcome:
     """Values captured from a successful dispatch, to persist on the Shipment."""
     tracking_number: str | None       # carrier's order ID (statusreq/Tracking lookup key)
     barcode: str | None               # physical barcode printed on package (may equal tracking_number)
+    # PDF накладной не получен вместе с номером — скачать после сохранения номера.
+    fetch_pdf: bool = False
+
+
+# Перевозчики, у которых перед созданием накладной ищем уже созданную по нашему
+# номеру (find_invoice): повтор после таймаута не создаёт вторую накладную.
+# PDF у них скачивается отдельным шагом, чтобы вызов создания был коротким.
+_SAFE_RETRY_CARRIERS = frozenset({"cse"})
 
 
 _PERMANENT_ERROR_KEYWORDS = (
@@ -321,6 +329,9 @@ class DispatchWorker:
                 "dispatch_worker: notify_order_status failed for order %s (non-fatal)",
                 order.id,
             )
+
+        if outcome.fetch_pdf and outcome.tracking_number:
+            self._fetch_waybill_pdf(db, order, outcome.tracking_number)
 
         # ── Azimuth /order-courier (optional second step) ──────────────
         # Independent of the main dispatch: a pickup failure does NOT roll
@@ -643,6 +654,67 @@ class DispatchWorker:
             order.id, azimuth_id, pickup_date, pickup_time,
         )
 
+    def _find_existing_waybill(
+        self, db: Session, order: OrderDraft, carrier_code: str, order_data: dict, api_creds: dict,
+    ) -> str | None:
+        """Накладная, уже созданная у перевозчика по нашему номеру заказа, или None.
+
+        Прошлая попытка могла дойти до перевозчика, а ответ — потеряться
+        (таймаут шлюза, обрыв соединения). Без этой проверки повтор создал бы
+        вторую накладную и второй выезд курьера. Если проверить не удалось —
+        ошибка (повтор позже), а не создание наугад.
+        """
+        reference = order_data["order_reference"]
+        t0 = time.monotonic()
+        try:
+            number = get_gateway_client().find_invoice(carrier_code, reference, api_creds)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Не удалось проверить у перевозчика, создана ли уже накладная по {reference} "
+                f"(отправка будет повторена): {exc}"
+            ) from exc
+        if not number:
+            return None
+        # Старая накладная (перенос забора, её не удалось отменить) — не наша новая.
+        orphans = {n.strip() for n in (order.orphan_waybill_number or "").split(",") if n.strip()}
+        if number in orphans:
+            logger.warning(
+                "dispatch_worker: order %s — found waybill %s is the orphaned one, creating a new one",
+                order.id, number,
+            )
+            return None
+        _integration_log.create(
+            db, carrier_code=carrier_code, direction="outbound",
+            event_type="dispatch", order_id=order.id,
+            payload=json.dumps({"find_invoice": reference}),
+            response=json.dumps({"waybill_number": number, "recovered": True}),
+            duration_ms=int((time.monotonic() - t0) * 1000), status="success",
+        )
+        logger.warning(
+            "dispatch_worker: order %s — waybill %s already exists at %s (previous attempt "
+            "reached the carrier), reusing it instead of creating a second one",
+            order.id, number, carrier_code,
+        )
+        return number
+
+    def _fetch_waybill_pdf(self, db: Session, order: OrderDraft, waybill_number: str) -> None:
+        """PDF накладной после того, как номер уже сохранён. Сбой не критичен:
+        админ может обновить накладную в карточке заказа."""
+        try:
+            creds = CarrierAPICredentialsRepository().get_by_carrier_code(db, order.carrier_code_snapshot)
+            if not creds or not creds.is_active:
+                return
+            api_creds = {"api_url": creds.api_url, "api_token": creds.api_token, **(creds.extra_config or {})}
+            pdf = get_gateway_client().get_invoice_pdf(order.carrier_code_snapshot, waybill_number, api_creds)
+            _save_waybill_document(db, order, waybill_number, pdf)
+            db.commit()
+        except Exception as exc:
+            db.rollback()
+            logger.warning(
+                "dispatch_worker: waybill PDF for order %s (%s) not fetched (non-fatal): %s",
+                order.id, waybill_number, exc,
+            )
+
     def _dispatch_to_carrier(self, db: Session, order: OrderDraft) -> _DispatchOutcome:
         carrier_code = order.carrier_code_snapshot
 
@@ -668,6 +740,12 @@ class DispatchWorker:
                 if rq:
                     urgency_guid = rq.urgency_guid
             order_data = _build_api_order_data(order, creds=api_creds, urgency_guid=urgency_guid)
+            safe_retry = (carrier_code or "").lower() in _SAFE_RETRY_CARRIERS
+            if safe_retry:
+                order_data["with_pdf"] = False
+                existing = self._find_existing_waybill(db, order, carrier_code, order_data, api_creds)
+                if existing:
+                    return _DispatchOutcome(tracking_number=existing, barcode=existing, fetch_pdf=True)
             # «Несколько отправлений»: накладная в общем заказе на забор пакета (CSE).
             from app.modules.batches.pickup import ensure_group_pickup
             parent_order = ensure_group_pickup(db, order, api_creds, order_data)
@@ -709,6 +787,7 @@ class DispatchWorker:
             return _DispatchOutcome(
                 tracking_number=result.waybill_number,
                 barcode=result.carrier_invoice_id,
+                fetch_pdf=safe_retry and not result.waybill_pdf_bytes,
             )
 
         # ── Priority 2: webhook push (Generic Webhook Dispatcher) ───────────

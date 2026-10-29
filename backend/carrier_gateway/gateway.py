@@ -99,6 +99,12 @@ class CancelInvoiceRequest(BaseModel):
     creds: dict
 
 
+class FindInvoiceRequest(BaseModel):
+    carrier_code: str
+    reference: str
+    creds: dict
+
+
 class CreatePickupGroupRequest(BaseModel):
     carrier_code: str
     group: dict
@@ -140,7 +146,8 @@ def create_invoice(req: CreateInvoiceRequest) -> CreateInvoiceResponse:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     pdf_bytes = result.waybill_pdf_bytes
-    if pdf_bytes is None and result.carrier_invoice_id:
+    # with_pdf=False: бэкенд скачает PDF сам, после сохранения номера накладной.
+    if pdf_bytes is None and result.carrier_invoice_id and req.order_data.get("with_pdf", True):
         try:
             pdf_bytes = client.get_invoice_pdf(result.carrier_invoice_id, req.creds)
             logger.info(
@@ -223,6 +230,21 @@ def get_invoice_pdf(req: GetInvoicePdfRequest) -> dict:
             "get_invoice_pdf failed: carrier=%s invoice=%s error=%s",
             req.carrier_code, req.invoice_id, exc,
         )
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/invoke/find-invoice", dependencies=[Depends(verify_secret)])
+def find_invoice(req: FindInvoiceRequest) -> dict:
+    client = get_client(req.carrier_code)
+    if client is None:
+        raise HTTPException(status_code=422, detail=f"No API client for carrier '{req.carrier_code}'")
+
+    try:
+        return {"waybill_number": client.find_invoice_by_reference(req.reference, req.creds)}
+    except NotImplementedError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.warning("find_invoice failed: carrier=%s error=%s", req.carrier_code, exc)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 

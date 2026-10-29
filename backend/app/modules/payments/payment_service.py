@@ -548,6 +548,32 @@ class PaymentService:
                 tx.amount,
             )
 
+        order = db.get(OrderDraft, tx.order_id)
+        if order and order.status != "cancelled":
+            # Do not silently override the state machine — a refund on a
+            # terminal order (delivered/returned) means the ops flow is wrong.
+            # Force the caller to move the order through the proper transitions
+            # (e.g. return_requested → return_in_progress → returned) before
+            # issuing the money-back leg.
+            if not can_transition(order.status, "cancelled"):
+                raise ValidationError(
+                    f"Нельзя отменить возвратом заказ в статусе '{order.status}'. "
+                    "Проведите заказ через соответствующие переходы состояния "
+                    "(например, return_requested → return_in_progress → returned) "
+                    "перед оформлением возврата средств."
+                )
+            # Возврат по ещё не отменённому заказу — через обычную отмену:
+            # накладная сначала отменяется у перевозчика (иначе курьер приедет
+            # за отменённым заказом), затем сторно комиссии, платёж → «к возврату».
+            from app.modules.cancellations.service import CancellationRequestsService
+
+            CancellationRequestsService().cancel_for_refund(
+                db, order=order, admin_id=admin_id, reason=f"Возврат средств: {reason}",
+            )
+        # Заказ уже отменён (клиентом / по заявке): комиссия сторнирована при
+        # отмене, платёж «к возврату» — админ только подтверждает, что деньги
+        # вернул.
+
         old_tx_status = tx.status
         tx.status = TxStatus.REFUNDED
         db.add(
@@ -559,37 +585,6 @@ class PaymentService:
                 comment=f"Возврат оформлен администратором. Причина: {reason}",
             )
         )
-
-        order = db.get(OrderDraft, tx.order_id)
-        if order:
-            old_order_status = order.status
-            # Do not silently override the state machine — a refund on a
-            # terminal order (delivered/returned/cancelled) means the ops flow
-            # is wrong. Force the caller to move the order through the proper
-            # transitions (e.g. return_requested → return_in_progress → returned)
-            # before issuing the money-back leg.
-            if not can_transition(old_order_status, "cancelled"):
-                raise ValidationError(
-                    f"Нельзя отменить возвратом заказ в статусе '{old_order_status}'. "
-                    "Проведите заказ через соответствующие переходы состояния "
-                    "(например, return_requested → return_in_progress → returned) "
-                    "перед оформлением возврата средств."
-                )
-            transition_order(old_order_status, "cancelled")
-            _commissions_svc.reverse_for_order(
-                db, order.id, reason=f"refund: {reason}"
-            )
-            order.status = "cancelled"
-            db.add(
-                OrderStatusHistory(
-                    order_id=order.id,
-                    old_status=old_order_status,
-                    new_status="cancelled",
-                    changed_by_user_id=admin_id,
-                    source="admin",
-                    comment=f"Заказ отменён в связи с возвратом средств. Причина: {reason}",
-                )
-            )
 
         db.commit()
         db.refresh(tx)
