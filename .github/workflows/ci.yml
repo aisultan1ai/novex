@@ -171,6 +171,84 @@ jobs:
           docker run --rm -e ENVIRONMENT=test -e SECRET_KEY=ci-placeholder-secret-key-not-used-in-prod
           novex-worker python -c "import workers.main, workers.tracking_poller"
 
+  # ─── OpenAPI for the mobile app (Novex-mobile) ──────────────────────────────
+  # Client-only spec: no admin, carrier portal or internal CSE endpoints. The
+  # export fails if any endpoint in the file needs staff/carrier rights.
+  openapi:
+    name: OpenAPI (mobile)
+    runs-on: ubuntu-latest
+    needs: [backend]
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Export client spec
+        run: python -m scripts.export_openapi --out openapi.client.json
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: ci-placeholder-secret-key-not-used-in-prod
+
+      # Visible only to people with access to this repository.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi-client
+          path: backend/openapi.client.json
+          retention-days: 30
+
+  # ─── Publish the spec to the mobile repo as a pull request ──────────────────
+  # Runs on master only and only once the mobile repo is configured:
+  #   Settings → Variables: MOBILE_REPO = "<owner>/novex-mobile"
+  #   Settings → Secrets:   MOBILE_REPO_TOKEN = fine-grained token limited to
+  #     that one repository, permissions Contents + Pull requests: read/write.
+  # No PR is opened when the spec did not change.
+  openapi-publish:
+    name: OpenAPI → Novex-mobile
+    runs-on: ubuntu-latest
+    needs: [openapi]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.MOBILE_REPO != ''
+    # This repo's token is not needed; the mobile repo is written with its own token.
+    permissions:
+      actions: read
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: openapi-client
+          path: spec
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.MOBILE_REPO }}
+          token: ${{ secrets.MOBILE_REPO_TOKEN }}
+          path: mobile
+
+      - name: Copy spec
+        run: cp spec/openapi.client.json mobile/openapi.json
+
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          path: mobile
+          token: ${{ secrets.MOBILE_REPO_TOKEN }}
+          branch: api/openapi-update
+          delete-branch: true
+          commit-message: "API: обновлён openapi.json (Novex ${{ github.sha }})"
+          title: "API: обновлён openapi.json"
+          body: |
+            Автоматически из бэкенда Novex, коммит ${{ github.sha }}.
+            После слияния: `npm run api:types` и проверка сборки.
+
   # ─── Deploy (master only, after all checks pass) ────────────────────────────
   deploy:
     name: Deploy
