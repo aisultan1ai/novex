@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -38,16 +39,26 @@ def test_unverified_email_gets_machine_readable_403(client, customer_token):
     assert re.search("[А-Яа-я]", detail["message"])
 
 
-def test_unexpected_error_returns_russian_json(mock_db):
+async def test_unexpected_error_returns_russian_json():
+    # Starlette's ServerErrorMiddleware bypasses the Exception handler and
+    # returns a debug traceback when app.debug is True (local .env sets it).
+    # Flip to prod mode and drive the ASGI app directly to exercise the real
+    # error path a customer would hit under uvicorn.
     async def boom() -> None:
         raise RuntimeError("secret internal detail")
 
     app.add_api_route("/api/v1/__boom", boom, methods=["GET"])
+    prev_debug = app.debug
+    app.debug = False
+    app.middleware_stack = None
     try:
-        with TestClient(app, raise_server_exceptions=False) as c:
-            r = c.get("/api/v1/__boom")
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            r = await c.get("/api/v1/__boom")
     finally:
         app.router.routes.pop()
+        app.debug = prev_debug
+        app.middleware_stack = None
 
     assert r.status_code == 500
     assert r.headers["content-type"].startswith("application/json")
