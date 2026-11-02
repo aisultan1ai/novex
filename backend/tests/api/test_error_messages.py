@@ -14,7 +14,6 @@ from unittest.mock import MagicMock
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
 import app.api.v1.cse as cse_api
 from app.core.dependencies import get_current_user
