@@ -34,7 +34,7 @@ class LegalDocumentOut(BaseModel):
     updated_at: str
 
     @classmethod
-    def from_model(cls, row: LegalDocument) -> "LegalDocumentOut":
+    def from_model(cls, row: LegalDocument) -> LegalDocumentOut:
         return cls(
             slug=row.slug,
             title_ru=row.title_ru,
