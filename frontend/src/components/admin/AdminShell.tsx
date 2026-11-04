@@ -24,6 +24,7 @@ const ALL_ADMIN_TABS: { label: string; href: string; adminOnly: boolean; badge?:
   { label: "batches",       href: "/dashboard/admin/batches",        adminOnly: false },
   { label: "dispatchQueue", href: "/dashboard/admin/dispatch-queue", adminOnly: false },
   { label: "settings",      href: "/dashboard/admin/settings",       adminOnly: false },
+  { label: "legal",         href: "/dashboard/admin/legal",          adminOnly: true  },
   { label: "audit",         href: "/dashboard/admin/audit-logs",     adminOnly: true  },
 ];
 

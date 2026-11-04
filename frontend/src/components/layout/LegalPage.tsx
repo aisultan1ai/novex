@@ -5,29 +5,22 @@ import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
 import { CONTACTS } from "@/lib/config/contacts";
 
-// Company details shown on legal pages. Fill in the legal entity (ТОО / ИП),
-// БИН / ИИН and address here once they are available — both pages pick them up.
+// Юр. реквизиты для подвала страницы (ТОО, БИН, адрес) заполните здесь,
+// когда они появятся — оба документа подхватят.
 export const LEGAL_ENTITY = {
   name: "NOVEX",
   email: CONTACTS.supportEmail,
   site: "novex.kz",
 };
 
-export interface LegalSection {
-  title: string;
-  body: ReactNode;
-}
-
 export default function LegalPage({
   title,
   updatedAt,
-  intro,
-  sections,
+  children,
 }: {
   title: string;
   updatedAt: string;
-  intro: ReactNode;
-  sections: LegalSection[];
+  children: ReactNode;
 }) {
   const t = useTranslations("legal");
   const locale = useLocale();
@@ -56,15 +49,7 @@ export default function LegalPage({
               {t("russianOnly")}
             </p>
           )}
-          <div style={{ marginBottom: 28 }}>{intro}</div>
-          {sections.map((s, i) => (
-            <section key={s.title} style={{ marginBottom: 24 }}>
-              <h2 style={{ margin: "0 0 10px", fontSize: 18, fontWeight: 700, color: "#0B2545" }}>
-                {i + 1}. {s.title}
-              </h2>
-              <div>{s.body}</div>
-            </section>
-          ))}
+          <div>{children}</div>
           <p style={{ marginTop: 32, paddingTop: 20, borderTop: "1px solid #E2E8EE", fontSize: 14, color: "#475569" }}>
             {LEGAL_ENTITY.name} · <a href={`mailto:${LEGAL_ENTITY.email}`} style={{ color: "#0E2E5C" }}>{LEGAL_ENTITY.email}</a> · {LEGAL_ENTITY.site}
           </p>

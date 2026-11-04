@@ -14,6 +14,7 @@ from app.modules.contracts.models import ContractCharge, ContractSettlement, Cus
 from app.modules.dispatch.models import DispatchJob, OrderStatusHistory
 from app.modules.documents.models import Document
 from app.modules.identity.models import CustomerProfile, Role, User
+from app.modules.legal.models import LegalDocument
 from app.modules.notifications.models import Notification, NotificationJob
 from app.modules.orders.models import OrderDraft, ShipmentPackage, ShipmentParty
 from app.modules.payments.transaction_models import (
@@ -37,6 +38,7 @@ __all__ = [
     "Role",
     "User",
     "CustomerProfile",
+    "LegalDocument",
     "QuoteSession",
     "RateQuote",
     "OrderDraft",

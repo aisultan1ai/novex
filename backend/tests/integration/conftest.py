@@ -42,6 +42,7 @@ def db_engine():
     import app.modules.dispatch.models  # noqa: F401
     import app.modules.documents.models  # noqa: F401
     import app.modules.identity.models  # noqa: F401
+    import app.modules.legal.models  # noqa: F401
     import app.modules.notifications.models  # noqa: F401
     import app.modules.orders.models  # noqa: F401
     import app.modules.payments.models  # noqa: F401
