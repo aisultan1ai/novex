@@ -173,12 +173,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const isCarrier = currentUser?.role === "carrier";
   const adminTabLabel = currentUser?.role === "operator" ? "operator" : "admin";
 
-  const isCustomer = currentUser?.role === "customer";
-
   const navTabs: NavTab[] = [
     BASE_TABS[0],
-    // «Несколько отправлений» — оформление пакетом, только для клиентов.
-    ...(isCustomer ? [{ label: "batches", href: "/dashboard/batches", variant: "base" as const }] : []),
+    { label: "batches", href: "/dashboard/batches", variant: "base" as const },
     ...BASE_TABS.slice(1),
     ...(isAdminOrOperator
       ? [{ label: adminTabLabel, href: "/dashboard/admin", variant: "admin" as const }]
