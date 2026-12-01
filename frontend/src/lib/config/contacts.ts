@@ -15,7 +15,8 @@
 
 export const CONTACTS = {
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@novex.kz",
-  supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || "+7 (727) 000-00-00",
+  // Пусто, пока номера нет: футер не показывает телефон (заглушка подрывала доверие).
+  supportPhone: process.env.NEXT_PUBLIC_SUPPORT_PHONE || "",
   partnersEmail: process.env.NEXT_PUBLIC_PARTNERS_EMAIL || "partners@novex.kz",
   officeAddress: process.env.NEXT_PUBLIC_OFFICE_ADDRESS || "Алматы, Казахстан",
 } as const;

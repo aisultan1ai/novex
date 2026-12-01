@@ -32,7 +32,9 @@ const FOOTER_COLS: { title: string; links: FooterLink[] }[] = [
     // raw: подпись - сам контакт, а не ключ перевода
     links: [
       { label: CONTACTS.supportEmail, href: `mailto:${CONTACTS.supportEmail}`, raw: true },
-      { label: CONTACTS.supportPhone, href: phoneHref(CONTACTS.supportPhone), raw: true },
+      ...(CONTACTS.supportPhone
+        ? [{ label: CONTACTS.supportPhone, href: phoneHref(CONTACTS.supportPhone), raw: true }]
+        : []),
       OFFICE_ADDRESS_IS_DEFAULT
         ? { label: "officeAddress", href: "#", raw: false }
         : { label: CONTACTS.officeAddress, href: "#", raw: true },
@@ -94,7 +96,7 @@ export default function Footer() {
             <p
               style={{
                 font: "400 15px/1.6 Inter Variable, sans-serif",
-                color: "#64748B",
+                color: "#94A3B8",
                 margin: "12px 0 0",
                 maxWidth: 260,
               }}
@@ -134,6 +136,7 @@ export default function Footer() {
                   <li key={l.label}>
                     <Link
                       href={l.href}
+                      className="footer-link"
                       style={{
                         font: "400 14px/1.4 Inter Variable, sans-serif",
                         color: "#94A3B8",
@@ -171,7 +174,7 @@ export default function Footer() {
           <span
             style={{
               font: "400 13px/1 Inter Variable, sans-serif",
-              color: "#64748B",
+              color: "#94A3B8",
             }}
           >
             © {new Date().getFullYear()} Novex. {t("rights")}
@@ -184,14 +187,15 @@ export default function Footer() {
               <Link
                 key={l.href}
                 href={l.href}
+                className="footer-link"
                 style={{
                   font: "400 13px/1 Inter Variable, sans-serif",
-                  color: "#64748B",
+                  color: "#94A3B8",
                   textDecoration: "none",
                   transition: "color 0.15s",
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "#94A3B8")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "#64748B")}
+                onMouseEnter={(e) => (e.currentTarget.style.color = "#ffffff")}
+                onMouseLeave={(e) => (e.currentTarget.style.color = "#94A3B8")}
               >
                 {l.label}
               </Link>

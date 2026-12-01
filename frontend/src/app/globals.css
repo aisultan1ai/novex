@@ -233,6 +233,9 @@ h1, h2, h3,
   .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; margin-bottom: 36px; }
   .footer-brand { grid-column: 1 / -1; }
   .footer-bottom { flex-direction: column; align-items: flex-start; }
+  /* Палец: строка ссылки не ниже 40px (было 13–17px). */
+  .footer-link { display: inline-flex; align-items: center; min-height: 40px; }
+  .footer-grid ul { gap: 0 !important; }
 }
 
 /* ── Admin orders list (admin / operator) ─────────────────────────────────

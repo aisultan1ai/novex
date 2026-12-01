@@ -13,7 +13,7 @@
 // the client bundle). A rebuild is needed after editing .env.
 
 export const LANDING_STATS = {
-  carriersLabel: process.env.NEXT_PUBLIC_STAT_CARRIERS_LABEL || "3+",
+  carriersLabel: process.env.NEXT_PUBLIC_STAT_CARRIERS_LABEL || "",
   shipmentsLabel: process.env.NEXT_PUBLIC_STAT_SHIPMENTS_LABEL || "",
   ratingLabel: process.env.NEXT_PUBLIC_STAT_RATING_LABEL || "",
 } as const;

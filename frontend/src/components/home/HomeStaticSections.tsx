@@ -42,6 +42,8 @@ const FAQ_ITEMS = [
   { q: "faq.q2.q", a: "faq.q2.a" },
   { q: "faq.q3.q", a: "faq.q3.a" },
   { q: "faq.q4.q", a: "faq.q4.a" },
+  { q: "faq.q5.q", a: "faq.q5.a" },
+  { q: "faq.q6.q", a: "faq.q6.a" },
 ];
 
 function HomeStaticSections() {

@@ -12,7 +12,7 @@ import HomeStaticSections from "@/components/home/HomeStaticSections";
 import { getCarrierLogo, LANDING_STATS, SUPPORTED_CARRIERS } from "@/lib/config/landing";
 import { clearHomeQuote, loadHomeQuote, saveHomeQuote } from "@/lib/home-quote-store";
 import CitySelect from "@/components/ui/CitySelect";
-import { cityLabel } from "@/lib/cities";
+import { cityLabel, KZ_CITIES } from "@/lib/cities";
 import { ApiError, calculateShippingQuote, getShippingQuote, selectShippingQuote } from "@/lib/api/shipping";
 import type { RateQuoteItem, ShipmentType, ShippingQuoteResponse } from "@/types/quote";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -509,9 +509,6 @@ export default function HomePage() {
             overflow: "hidden",
           }}
         >
-          {/* Decorative background blobs */}
-          <div style={{ position: "absolute", top: -60, left: -80, width: 320, height: 320, borderRadius: "50%", background: "rgba(11,37,69,0.06)", pointerEvents: "none" }} />
-          <div style={{ position: "absolute", bottom: -80, right: -60, width: 280, height: 280, borderRadius: "50%", background: "rgba(16,185,129,0.05)", pointerEvents: "none" }} />
           <div
             style={{
               font: "500 13px/1 Inter Variable, sans-serif",
@@ -709,7 +706,8 @@ export default function HomePage() {
               (shipments/rating) render only when their env var is set - hides
               placeholders in fresh envs. */}
           {(() => {
-            const carriersLabel = LANDING_STATS.carriersLabel || `${SUPPORTED_CARRIERS.length}+`;
+            // Точное число, без «+»: столько, сколько служб в полосе ниже.
+            const carriersLabel = LANDING_STATS.carriersLabel || String(SUPPORTED_CARRIERS.length);
             return (
               <div
                 style={{
@@ -722,7 +720,9 @@ export default function HomePage() {
                   color: "#5F6E7E",
                 }}
               >
-                <span><b style={{ color: "#0E1826" }}>{carriersLabel}</b> {t("stats.carriers")}</span>
+                <span><b style={{ color: "#0E1826" }}>{carriersLabel}</b> {t("stats.carriersN", { n: SUPPORTED_CARRIERS.length })}</span>
+                <span style={{ color: "#D1D5DB" }}>|</span>
+                <span><b style={{ color: "#0E1826" }}>{KZ_CITIES.length}</b> {t("stats.cities", { n: KZ_CITIES.length })}</span>
                 {LANDING_STATS.shipmentsLabel && (
                   <>
                     <span style={{ color: "#D1D5DB" }}>|</span>
