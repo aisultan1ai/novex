@@ -300,6 +300,12 @@ services:
       NEXT_PUBLIC_APP_NAME: Novex
       # Used by Next.js rewrites when the standalone server proxies /api/*
       BACKEND_URL: http://backend:8000
+      # Связь сайта с мобильным приложением (/.well-known/*): ссылки на трекинг
+      # и заказы открываются сразу в приложении. Читаются при запросе, без пересборки.
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      IOS_BUNDLE_IDS: ${IOS_BUNDLE_IDS:-kz.novex.app}
+      ANDROID_PACKAGES: ${ANDROID_PACKAGES:-kz.novex.app}
+      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
     # CMD is defined in Dockerfile: node server.js (Next.js standalone)
 
   nginx:

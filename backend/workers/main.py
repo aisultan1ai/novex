@@ -26,6 +26,7 @@ import app.modules.carriers.integration_log  # noqa: F401
 import app.modules.carriers.models  # noqa: F401
 import app.modules.carriers.webhook_config  # noqa: F401
 import app.modules.commissions.models  # noqa: F401
+import app.modules.devices.models  # noqa: F401
 import app.modules.dispatch.models  # noqa: F401
 import app.modules.documents.models  # noqa: F401
 import app.modules.identity.models  # noqa: F401
@@ -37,8 +38,9 @@ import app.modules.quotes.models  # noqa: F401
 import app.modules.reviews.models  # noqa: F401
 import app.modules.shipments.models  # noqa: F401
 import app.modules.tracking.models  # noqa: F401
-from workers.consumers import dispatch_consumer, email_consumer
+from workers.consumers import dispatch_consumer, email_consumer, push_consumer
 from workers.jobs import (
+    check_push_receipts,
     cleanup_expired_files,
     dispatch_orders,
     refresh_quote_cache,
@@ -93,7 +95,7 @@ def run() -> None:
 
     ensure_consumer_groups()
 
-    consumer_targets = (email_consumer.run, dispatch_consumer.run)
+    consumer_targets = (email_consumer.run, dispatch_consumer.run, push_consumer.run)
     consumer_threads: list[list] = []  # [[thread, target], ...]
     for target in consumer_targets:
         t = threading.Thread(target=target, args=(stop_event,), daemon=True, name=target.__module__)
@@ -106,6 +108,8 @@ def run() -> None:
     scheduler.register(send_email_notifications.run, 60)
     scheduler.register(cleanup_expired_files.run, 3600)
     scheduler.register(retry_failed_callbacks.run, 300)
+    # Квитанции Expo о доставке push: удалённые приложения, сломанные ключи FCM/APNs.
+    scheduler.register(check_push_receipts.run, check_push_receipts.INTERVAL_SECS)
     # Мелкий шаг — 30s. Backoff внутри самой задачи (см. _RETRY_BACKOFF в
     # cancellations/service.py). Первый ретрай запланирован через 30s после
     # первичного API-отказа, так что более быстрый тик просто пропустит

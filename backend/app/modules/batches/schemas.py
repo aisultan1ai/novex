@@ -16,6 +16,10 @@ from app.modules.quotes.schemas import RateQuoteItem
 MAX_BATCH_ROWS = 50
 
 ShipmentType = Literal["parcel", "document"]
+# Состояние пакета выводится из статусов его заказов (BatchesService.state).
+BatchState = Literal[
+    "awaiting_checkout", "awaiting_payment", "payment_under_review", "payment_rejected", "paid", "cancelled",
+]
 BatchMode = Literal["same_address", "different"]
 
 
@@ -121,9 +125,8 @@ class BatchResponse(BaseModel):
     currency: str
     created_at: datetime
     payment_reference: str
-    # Выводится из статусов заказов: awaiting_checkout / awaiting_payment /
-    # payment_under_review / payment_rejected / paid / partially_paid / cancelled.
-    state: str
+    # Выводится из статусов заказов (BatchesService.state).
+    state: BatchState
     # Сумма к оплате сейчас (заказы, ожидающие оплаты).
     amount_due: Decimal
     orders: list[BatchOrderItem] = []
@@ -139,4 +142,32 @@ class BatchListItem(BaseModel):
     total_amount: Decimal
     currency: str
     created_at: datetime
-    state: str
+    state: BatchState
+
+
+# ── Оплата пакета ─────────────────────────────────────────────────────────────
+
+
+class BatchBankDetails(BaseModel):
+    recipient_name: str
+    bank_name: str
+    iban: str
+    bin: str
+    knp: str
+    bik: str = ""
+    kbe: str = ""
+    purpose: str
+
+
+class BatchBankTransferResponse(BaseModel):
+    payment_reference: str
+    amount: Decimal
+    currency: str
+    orders_count: int
+    bank_details: BatchBankDetails
+
+
+class BatchPaymentResult(BaseModel):
+    # Сколько заказов пакета затронуто (чек отправлен / оформлено по договору).
+    orders: int
+    message: str

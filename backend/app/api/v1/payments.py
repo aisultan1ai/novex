@@ -252,11 +252,17 @@ def kaspi_webhook(
 
     if settings.is_production and not settings.kaspi_merchant_id:
         raise HTTPException(status_code=403, detail="Kaspi integration is not active")
+    # Без секрета подпись проверить нечем, а этот запрос подтверждает оплату заказа.
+    # Принимать его без подписи значит дать любому отметить любой заказ оплаченным —
+    # поэтому без KASPI_WEBHOOK_SECRET webhook закрыт в любом окружении.
+    if not settings.kaspi_webhook_secret:
+        logger.warning("Kaspi webhook: KASPI_WEBHOOK_SECRET is not set, request rejected")
+        raise HTTPException(status_code=403, detail="Kaspi integration is not active")
 
     headers = dict(request.headers)
     kaspi = _build_kaspi_provider()
 
-    if settings.kaspi_webhook_secret and not kaspi.verify_webhook(raw_body, headers):
+    if not kaspi.verify_webhook(raw_body, headers):
         logger.warning("Kaspi webhook: invalid signature")
         raise HTTPException(status_code=400, detail="Invalid signature")
 

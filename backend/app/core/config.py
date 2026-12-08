@@ -99,6 +99,22 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:3000"
     backend_url: str = "http://localhost:8000"
 
+    # ── Мобильное приложение ────────────────────────────────────────────
+    # Push через Expo Push Service. Токен необязателен: нужен, только если в
+    # Expo включён «Enhanced security for push notifications».
+    expo_push_url: str = "https://exp.host/--/api/v2/push/send"
+    expo_receipts_url: str = "https://exp.host/--/api/v2/push/getReceipts"
+    expo_access_token: str = ""
+    # GET /app/config — значения по умолчанию; админ может переопределить
+    # их в platform_settings (ключи app.*), не перевыпуская бэкенд.
+    app_min_version_ios: str = "1.0.0"
+    app_min_version_android: str = "1.0.0"
+    app_store_url_ios: str = ""
+    app_store_url_android: str = ""
+    support_phone: str = ""
+    support_email: str = "support@novex.kz"
+    support_whatsapp: str = ""
+
     secret_key: str = ""
     access_token_expire_minutes: int = 60
 

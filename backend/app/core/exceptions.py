@@ -23,3 +23,11 @@ class UnauthorizedError(NovexException):
 
 class ForbiddenError(NovexException):
     """Authenticated user lacks permission (HTTP 403)."""
+
+
+class TooManyRequestsError(NovexException):
+    """Too many attempts, try later (HTTP 429). retry_after — seconds."""
+
+    def __init__(self, message: str, retry_after: int | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after

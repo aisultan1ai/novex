@@ -187,18 +187,21 @@ class PaymentService:
         )
 
         old_status = order.status
-        transition_order(old_status, "awaiting_payment")
-        order.status = "awaiting_payment"
-        db.add(
-            OrderStatusHistory(
-                order_id=order.id,
-                old_status=old_status,
-                new_status="awaiting_payment",
-                changed_by_user_id=user_id,
-                source="customer",
-                comment="Payment initiated by customer",
+        # Заказ уже ждёт оплату, но активной транзакции нет (прежняя истекла или отменена) —
+        # создаём новую, статус заказа не трогаем: переход awaiting → awaiting запрещён.
+        if old_status != "awaiting_payment":
+            transition_order(old_status, "awaiting_payment")
+            order.status = "awaiting_payment"
+            db.add(
+                OrderStatusHistory(
+                    order_id=order.id,
+                    old_status=old_status,
+                    new_status="awaiting_payment",
+                    changed_by_user_id=user_id,
+                    source="customer",
+                    comment="Payment initiated by customer",
+                )
             )
-        )
 
         db.commit()
         db.refresh(tx)

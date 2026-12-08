@@ -160,9 +160,24 @@ export interface BankTransferSettings {
   kbe: string;
 }
 
+/** Мобильное приложение (GET /app/config). Пустая строка — значение по умолчанию с сервера. */
+export interface MobileAppSettings {
+  min_version_ios: string;
+  min_version_android: string;
+  store_url_ios: string;
+  store_url_android: string;
+  support_phone: string;
+  support_email: string;
+  support_whatsapp: string;
+}
+
 export interface PlatformSettings {
   commission_rate: string;
   bank_transfer: BankTransferSettings;
+  /** Сохранённые админом значения (пусто — не задано). */
+  mobile_app: MobileAppSettings;
+  /** Что получит приложение вместо пустого поля (окружение сервера). */
+  mobile_app_defaults: MobileAppSettings;
 }
 
 export interface AdminPaymentItem {

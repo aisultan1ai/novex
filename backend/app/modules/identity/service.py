@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import secrets
 
 from pydantic import BaseModel, EmailStr
@@ -9,14 +10,24 @@ from sqlalchemy.orm import Session
 
 from app.common.time_utils import utcnow
 from app.core.email import send_email
-from app.core.exceptions import ConflictError, NotFoundError, UnauthorizedError
+from app.core.exceptions import (
+    ConflictError,
+    NotFoundError,
+    TooManyRequestsError,
+    UnauthorizedError,
+)
 from app.core.i18n import current_locale, locale_is_explicit, normalize_locale, pick
 from app.core.redis import get_redis
 from app.core.security import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
+    burn_password_check,
+    clear_login_failures,
     create_access_token,
     get_password_hash,
     get_token_version,
+    login_lock_seconds_left,
+    password_needs_rehash,
+    register_login_failure,
     verify_password,
 )
 from app.modules.identity.models import (
@@ -51,6 +62,14 @@ _RESET_TTL = 3600          # 1 час — forgot-password
 _SETUP_LINK_TTL = 172_800  # 48 часов — первичная активация аккаунта перевозчика
 _VERIFY_EMAIL_TTL = 86_400  # 24 часа — подтверждение email при регистрации
 _VERIFY_RESEND_COOLDOWN = 60  # секунд между повторными отправками письма
+
+# Удаление аккаунта: с такими заказами можно удалять (завершены или не оплачены).
+_UNPAID_ORDER_STATUSES = frozenset({
+    "shipment_details_completed", "ready_for_checkout", "awaiting_payment", "payment_rejected",
+})
+_DELETABLE_ORDER_STATUSES = frozenset({
+    "draft", "cancelled", "delivered", "returned", *_UNPAID_ORDER_STATUSES,
+})
 
 
 class IdentityService:
@@ -222,10 +241,24 @@ class IdentityService:
 
     def authenticate_user(self, db: Session, payload: LoginRequest) -> TokenResponse:
         logger.info("Login attempt: email=%s", payload.email)
+        seconds_left = login_lock_seconds_left(payload.email)
+        if seconds_left:
+            logger.warning("Login blocked after repeated failures: email=%s", payload.email)
+            raise TooManyRequestsError(
+                f"Слишком много неудачных попыток входа. Попробуйте через "
+                f"{math.ceil(seconds_left / 60)} мин. или восстановите пароль.",
+                retry_after=seconds_left,
+            )
+
         user = self.repository.get_user_by_email(db, payload.email)
+        if user is None:
+            burn_password_check(payload.password)
         if user is None or not verify_password(payload.password, user.password_hash):
+            register_login_failure(payload.email)
             logger.warning("Failed login attempt: email=%s", payload.email)
             raise UnauthorizedError("Неверный email или пароль.")
+        clear_login_failures(payload.email)
+        self._upgrade_password_hash(db, user, payload.password)
 
         if not user.is_active:
             logger.warning("Login denied — inactive account: user_id=%s", user.id)
@@ -253,6 +286,22 @@ class IdentityService:
             expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             profile=profile,
         )
+
+    def _upgrade_password_hash(self, db: Session, user: User, password: str) -> None:
+        """Пароль верный, а хеш старый (меньше итераций) — пересчитываем.
+
+        Только при входе: чтобы получить новый хеш, нужен сам пароль.
+        Ошибка записи не мешает входу — попробуем в следующий раз.
+        """
+        if not password_needs_rehash(user.password_hash):
+            return
+        try:
+            user.password_hash = get_password_hash(password)
+            db.commit()
+            logger.info("Password hash upgraded: user_id=%s", user.id)
+        except Exception:
+            db.rollback()
+            logger.warning("Password hash upgrade failed: user_id=%s", user.id, exc_info=True)
 
     def set_locale(self, db: Session, user: User, locale: str) -> None:
         """Сохранить язык интерфейса пользователя (ru | kk) — на нём приходят
@@ -398,6 +447,93 @@ class IdentityService:
         db.commit()
         logger.info("Пароль изменён: user_id=%s", user_id)
 
+    def delete_account(self, db: Session, user_id: int, password: str) -> None:
+        """Удаление аккаунта клиентом (App Store 5.1.1(v), задача B7).
+
+        Что происходит:
+          • заказы в работе (оплачены и ещё не доставлены) — удаление запрещено,
+            клиент сначала дожидается доставки или отменяет их (409);
+          • долг по договору — тоже 409: сначала погасить;
+          • неоплаченные заказы и черновики отменяются;
+          • личные данные обезличиваются: email, имя, телефон, ИИН/БИН,
+            название компании, адресная книга, уведомления, устройства push;
+          • все сессии закрываются: сайт и приложение на всех устройствах.
+        Сами заказы и платежи остаются (обезличенный владелец) — их требуют
+        бухгалтерия и закон о хранении первичных документов.
+        Тот же email можно зарегистрировать заново: старая запись его не держит.
+        """
+        from sqlalchemy import delete as sa_delete
+        from sqlalchemy import select as sa_select
+
+        from app.core.security import invalidate_user_tokens, revoke_all_mobile_refresh_tokens
+        from app.modules.address_book.models import AddressBookEntry
+        from app.modules.cancellations.service import CancellationRequestsService
+        from app.modules.contracts.service import ContractsService
+        from app.modules.devices.models import PushDevice
+        from app.modules.notifications.models import Notification
+        from app.modules.notifications.service import quiet_order_notifications
+        from app.modules.orders.models import OrderDraft
+
+        user = self.repository.get_user_by_id(db, user_id)
+        if user is None or user.deleted_at is not None:
+            raise NotFoundError("Аккаунт не найден.")
+        if not verify_password(password, user.password_hash):
+            raise UnauthorizedError("Неверный пароль.")
+        if user.role is not None and user.role.code != RoleCode.CUSTOMER:
+            raise ConflictError("Служебный аккаунт удаляет администратор.")
+
+        orders = list(db.scalars(sa_select(OrderDraft).where(OrderDraft.user_id == user_id)).all())
+        in_progress = [o for o in orders if o.status not in _DELETABLE_ORDER_STATUSES]
+        if in_progress:
+            raise ConflictError(pick(
+                user.locale,
+                f"Заказы в работе: {len(in_progress)}. Дождитесь доставки или отмените их — "
+                "после этого аккаунт можно удалить.",
+                f"Жұмыстағы тапсырыстар: {len(in_progress)}. Жеткізуді күтіңіз немесе оларды "
+                "болдырмаңыз — содан кейін аккаунтты жоюға болады.",
+            ))
+        debt, _ = ContractsService().debt(db, user_id)
+        if debt > 0:
+            raise ConflictError(pick(
+                user.locale,
+                "По договору есть неоплаченные начисления. Погасите долг — после этого аккаунт можно удалить.",
+                "Шарт бойынша төленбеген есептеулер бар. Қарызды өтеңіз — содан кейін аккаунтты жоюға болады.",
+            ))
+
+        # Неоплаченные заказы отменяем тем же путём, что и клиентская отмена,
+        # но без уведомлений: аккаунта через секунду не будет.
+        with quiet_order_notifications():
+            for order in orders:
+                if order.status == "draft":
+                    order.status = "cancelled"
+                elif order.status in _UNPAID_ORDER_STATUSES:
+                    CancellationRequestsService().request_cancellation(
+                        db, user_id=user_id, order_id=order.id, reason="Аккаунт удалён клиентом",
+                    )
+
+        db.execute(sa_delete(AddressBookEntry).where(AddressBookEntry.user_id == user_id))
+        db.execute(sa_delete(Notification).where(Notification.user_id == user_id))
+        db.execute(sa_delete(PushDevice).where(PushDevice.user_id == user_id))
+
+        user.email = f"deleted-{user.id}-{secrets.token_hex(4)}@deleted.novex.invalid"
+        user.password_hash = get_password_hash(secrets.token_urlsafe(32))
+        user.full_name = None
+        user.phone = None
+        user.is_active = False
+        user.deleted_at = utcnow()
+        if user.customer_profile is not None:
+            user.customer_profile.company_name = None
+            user.customer_profile.tax_id = None
+        db.commit()
+
+        # После коммита: даже если Redis недоступен, вход уже закрыт (is_active=False).
+        try:
+            invalidate_user_tokens(user_id)
+            revoke_all_mobile_refresh_tokens(user_id)
+        except Exception:
+            logger.warning("Не удалось отозвать токены удалённого аккаунта: user_id=%s", user_id, exc_info=True)
+        logger.info("Аккаунт удалён клиентом: user_id=%s", user_id)
+
     def reset_password(self, db: Session, payload: ResetPasswordRequest) -> None:
         r = get_redis()
         user_id_str = r.get(f"reset:{payload.token}")
@@ -412,6 +548,8 @@ class IdentityService:
         db.commit()
 
         r.delete(f"reset:{payload.token}")
+        # Пароль сменил владелец почты — снимаем блокировку входа после подбора.
+        clear_login_failures(user.email)
         logger.info("Пароль сброшен: user_id=%s", user.id)
 
     def _resolve_billing_mode(

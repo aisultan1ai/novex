@@ -1,5 +1,6 @@
 # Python
-backend/.venv/
+**/.venv/
+**/venv/
 **/__pycache__/
 **/*.py[cod]
 **/*.egg-info/
@@ -7,29 +8,42 @@ backend/.venv/
 **/.mypy_cache/
 **/.ruff_cache/
 **/.coverage
+**/.coverage.*
 **/htmlcov/
 
 # Node / Next
-frontend/node_modules/
+**/node_modules/
 frontend/.next/
 frontend/out/
+frontend/.vercel/
+frontend/coverage/
+*.tsbuildinfo
 
-# Environments
+# Environments — в репозитории только .env.example
 .env
 .env.*
 !.env.example
-backend/.env
-frontend/.env
+**/.env
 infra/env/*.env
+
+# Secrets / keys
+*.pem
+*.key
+*.p8
+*.p12
+credentials.json
 
 # IDE
 .idea/
 *.iml
 .vscode/
+.fleet/
+.zed/
 
 # OS
 .DS_Store
 Thumbs.db
+desktop.ini
 
 # Logs
 *.log
@@ -40,5 +54,24 @@ temp/
 storage/
 uploads/
 
-# TypeScript incremental build cache
-frontend/tsconfig.tsbuildinfo
+# Database dumps / backups (скрипт infra/backup/pg_backup.sh остаётся в репозитории)
+*.dump
+*.sql.gz
+*.bak
+
+# Claude Code и другие AI-инструменты (локальные настройки, память, временные файлы)
+.claude/
+CLAUDE.local.md
+.mcp.json
+.cursor/
+.windsurf/
+
+# Локальные исходники, не нужные в репозитории
+# Документация перевозчика CSE (PDF, XML-справочники) — на неё ссылаются только комментарии в коде
+CSE Ref/
+# Исходники логотипа и фавиконок — рабочие копии лежат в frontend/public
+assests/
+# PDF и прочие документы в корне проекта
+/*.pdf
+/*.docx
+/*.xlsx

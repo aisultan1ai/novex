@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "application/pdf"}
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".pdf"}
+# Расширение, с которым файл ляжет в хранилище, — по настоящему типу содержимого.
+_MIME_EXTENSION = {"image/jpeg": ".jpg", "image/png": ".png", "application/pdf": ".pdf"}
 
 
 @dataclass
@@ -55,7 +57,8 @@ class StorageService(ABC):
         ...
 
 
-def validate_upload(file_data: bytes, original_name: str, mime_type: str) -> None:
+def validate_upload(file_data: bytes, original_name: str, mime_type: str) -> str:
+    """Проверяет файл и возвращает его настоящий MIME-тип (по содержимому)."""
     if len(file_data) > MAX_FILE_SIZE:
         raise ValueError(f"Файл слишком большой (максимум {MAX_FILE_SIZE // (1024 * 1024)} МБ).")
 
@@ -67,10 +70,14 @@ def validate_upload(file_data: bytes, original_name: str, mime_type: str) -> Non
     if ext not in ALLOWED_EXTENSIONS:
         raise ValueError("Неподдерживаемое расширение файла. Допустимы JPG, PNG и PDF.")
 
-    # Detect real MIME from magic bytes to prevent type spoofing
+    # Тип определяем по первым байтам содержимого: имя и заголовок клиента подделываются.
+    # Нераспознанное содержимое (HTML, SVG, скрипт, архив, переименованный в .pdf)
+    # не принимаем. Если клиент ошибся с типом (PNG под именем .jpg), файл сохраняется
+    # с настоящим типом — хранилище не отдаст его с чужим Content-Type.
     detected = _detect_mime(file_data)
-    if detected and detected not in ALLOWED_MIME_TYPES:
+    if detected is None:
         raise ValueError("Содержимое файла не соответствует разрешённому типу. Допустимы JPG, PNG и PDF.")
+    return detected
 
 
 def _detect_mime(data: bytes) -> str | None:
@@ -144,11 +151,8 @@ class MinioStorageService(StorageService):
         mime_type: str,
         folder: str = "uploads",
     ) -> UploadedFile:
-        validate_upload(file_data, original_name, mime_type)
-
-        import os
-        ext = os.path.splitext(original_name)[1].lower()
-        object_name = f"{folder}/{uuid.uuid4().hex}{ext}"
+        mime_type = validate_upload(file_data, original_name, mime_type)
+        object_name = f"{folder}/{uuid.uuid4().hex}{_MIME_EXTENSION[mime_type]}"
 
         if self._client:
             self._client.put_object(

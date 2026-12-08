@@ -20,6 +20,7 @@ from app.core.exceptions import (
     ConflictError,
     ForbiddenError,
     NotFoundError,
+    TooManyRequestsError,
     UnauthorizedError,
     ValidationError,
 )
@@ -107,6 +108,12 @@ async def unauthorized_handler(
 @app.exception_handler(ForbiddenError)
 async def forbidden_handler(request: Request, exc: ForbiddenError) -> JSONResponse:
     return JSONResponse(status_code=403, content={"detail": translate(str(exc))})
+
+
+@app.exception_handler(TooManyRequestsError)
+async def too_many_requests_handler(request: Request, exc: TooManyRequestsError) -> JSONResponse:
+    headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+    return JSONResponse(status_code=429, content={"detail": translate(str(exc))}, headers=headers)
 
 
 @app.exception_handler(StarletteHTTPException)

@@ -192,6 +192,43 @@ class TokenResponse(BaseModel):
     profile: ProfileResponse
 
 
+# ── Вход мобильного приложения (/mobile/auth/*) ────────────────────────────
+# device_id — случайный UUID, который приложение создаёт при первом запуске.
+_DEVICE_ID_PATTERN = r"^[A-Za-z0-9._-]+$"
+
+
+class MobileLoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    device_id: str = Field(min_length=8, max_length=64, pattern=_DEVICE_ID_PATTERN)
+
+
+class MobileRefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=16, max_length=256)
+    device_id: str = Field(min_length=8, max_length=64, pattern=_DEVICE_ID_PATTERN)
+
+
+class MobileLogoutRequest(MobileRefreshRequest):
+    pass
+
+
+class MobileTokenPair(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int = Field(description="Срок жизни access-токена, секунды")
+
+
+class MobileLoginResponse(MobileTokenPair):
+    profile: ProfileResponse
+
+
+class DeleteAccountRequest(BaseModel):
+    """Удаление аккаунта подтверждается текущим паролем."""
+
+    password: str = Field(min_length=1, max_length=128)
+
+
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 

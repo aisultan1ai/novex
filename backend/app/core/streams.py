@@ -7,15 +7,18 @@ from app.core.request_context import get_request_id
 
 STREAM_EMAILS = "novex:emails"
 STREAM_DISPATCH = "novex:dispatch"
+STREAM_PUSH = "novex:push"
 
 GROUP_EMAILS = "email_workers"
 GROUP_DISPATCH = "dispatch_workers"
+GROUP_PUSH = "push_workers"
 
 REQUEST_ID_FIELD = "request_id"
 
 _GROUPS: dict[str, str] = {
     STREAM_EMAILS: GROUP_EMAILS,
     STREAM_DISPATCH: GROUP_DISPATCH,
+    STREAM_PUSH: GROUP_PUSH,
 }
 
 

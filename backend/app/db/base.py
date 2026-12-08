@@ -11,6 +11,7 @@ from app.modules.carriers.models import (
     CarrierZoneCity,
 )
 from app.modules.contracts.models import ContractCharge, ContractSettlement, CustomerContract
+from app.modules.devices.models import PushDevice, PushTicket
 from app.modules.dispatch.models import DispatchJob, OrderStatusHistory
 from app.modules.documents.models import Document
 from app.modules.identity.models import CustomerProfile, Role, User
@@ -60,5 +61,7 @@ __all__ = [
     "OrderStatusHistory",
     "Document",
     "Notification",
+    "PushDevice",
+    "PushTicket",
     "NotificationJob",
 ]

@@ -42,7 +42,9 @@ export function middleware(req: NextRequest) {
   // API-прокси (rewrites в next.config) и внутренности Next - без локализации,
   // иначе next-intl переписал бы /api/v1/... в /ru/api/v1/...
   const rawPath = req.nextUrl.pathname;
-  if (rawPath.startsWith("/api/") || rawPath.startsWith("/_next")) {
+  // /.well-known/* — файлы для Apple/Google (связь сайта с приложением): без
+  // языкового префикса и без редиректа на вход, иначе проверка домена не пройдёт.
+  if (rawPath.startsWith("/api/") || rawPath.startsWith("/_next") || rawPath.startsWith("/.well-known/")) {
     return NextResponse.next();
   }
 

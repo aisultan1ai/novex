@@ -18,6 +18,7 @@ from app.api.v1.admin_orders import router as admin_orders_router
 from app.api.v1.admin_payments import router as admin_payments_router
 from app.api.v1.admin_settings import router as admin_settings_router
 from app.api.v1.admin_tariff_requests import router as admin_tariff_requests_router
+from app.api.v1.app_config import router as app_config_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.batches import router as batches_router
 from app.api.v1.carrier_portal import router as carrier_portal_router
@@ -26,9 +27,11 @@ from app.api.v1.carrier_tracking import router as carrier_tracking_router
 from app.api.v1.contracts import router as contracts_router
 from app.api.v1.cse import admin_router as cse_admin_router
 from app.api.v1.cse import router as cse_router
+from app.api.v1.devices import router as devices_router
 from app.api.v1.documents import router as documents_router
 from app.api.v1.health import router as health_router
 from app.api.v1.legal import router as legal_router
+from app.api.v1.mobile_auth import router as mobile_auth_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.partners import router as partners_router
@@ -43,6 +46,9 @@ api_router = APIRouter()
 
 api_router.include_router(health_router, tags=["health"])
 api_router.include_router(auth_router)
+api_router.include_router(mobile_auth_router)
+api_router.include_router(devices_router)
+api_router.include_router(app_config_router)
 api_router.include_router(profile_router)
 api_router.include_router(address_book_router)
 api_router.include_router(shipping_router)

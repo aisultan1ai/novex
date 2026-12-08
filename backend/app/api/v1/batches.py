@@ -15,8 +15,11 @@ from app.core.limiter import limiter
 from app.core.storage import MAX_FILE_SIZE, get_storage
 from app.modules.batches import excel
 from app.modules.batches.schemas import (
+    BatchBankDetails,
+    BatchBankTransferResponse,
     BatchCreateRequest,
     BatchListItem,
+    BatchPaymentResult,
     BatchQuoteRequest,
     BatchQuoteResponse,
     BatchResponse,
@@ -120,7 +123,11 @@ def get_batch(
 # ── Оплата ────────────────────────────────────────────────────────────────────
 
 
-@router.post("/{batch_id}/initiate-bank-transfer", summary="Оплатить пакет одним переводом")
+@router.post(
+    "/{batch_id}/initiate-bank-transfer",
+    response_model=BatchBankTransferResponse,
+    summary="Оплатить пакет одним переводом",
+)
 @limiter.limit("10/minute")
 def initiate_bank_transfer(
     request: Request,
@@ -128,32 +135,37 @@ def initiate_bank_transfer(
     user_id: int = Depends(get_current_user_id),
     _verified=Depends(require_verified_email),
     db: Session = Depends(get_db),
-) -> dict:
+) -> BatchBankTransferResponse:
     try:
         info = _svc.initiate_bank_transfer(db, user_id=user_id, batch_id=batch_id)
     except (NotFoundError, ValidationError) as exc:
         raise _http(exc)
     details = _payments.get_bank_details(db)
     reference = info.batch.payment_reference
-    return {
-        "payment_reference": reference,
-        "amount": str(info.amount_due),
-        "currency": info.batch.currency,
-        "orders_count": len(info.payment_ids),
-        "bank_details": {
-            "recipient_name": details["recipient_name"],
-            "bank_name": details["bank_name"],
-            "iban": details["iban"],
-            "bin": details["bin"],
-            "knp": details["knp"],
-            "bik": details.get("bik", ""),
-            "kbe": details.get("kbe", ""),
-            "purpose": f"Оплата доставки по заказам {reference}",
-        },
-    }
+    return BatchBankTransferResponse(
+        payment_reference=reference,
+        amount=info.amount_due,
+        currency=info.batch.currency,
+        orders_count=len(info.payment_ids),
+        bank_details=BatchBankDetails(
+            recipient_name=details["recipient_name"],
+            bank_name=details["bank_name"],
+            iban=details["iban"],
+            bin=details["bin"],
+            knp=details["knp"],
+            bik=details.get("bik", ""),
+            kbe=details.get("kbe", ""),
+            purpose=f"Оплата доставки по заказам {reference}",
+        ),
+    )
 
 
-@router.post("/{batch_id}/upload-proof", status_code=201, summary="Загрузить один чек за весь пакет")
+@router.post(
+    "/{batch_id}/upload-proof",
+    status_code=201,
+    response_model=BatchPaymentResult,
+    summary="Загрузить один чек за весь пакет",
+)
 @limiter.limit("5/minute")
 def upload_proof(
     request: Request,
@@ -204,7 +216,11 @@ def upload_proof(
     return {"orders": count, "message": translate("Чек загружен. Оплата отправлена на проверку оператором.")}
 
 
-@router.post("/{batch_id}/pay-by-contract", summary="Оформить пакет по договору")
+@router.post(
+    "/{batch_id}/pay-by-contract",
+    response_model=BatchPaymentResult,
+    summary="Оформить пакет по договору",
+)
 @limiter.limit("5/minute")
 def pay_by_contract(
     request: Request,

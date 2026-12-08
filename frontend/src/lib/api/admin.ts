@@ -3,7 +3,7 @@ import type {
   AdminCarrier, AdminCarrierDetail, AdminCarrierService,
   AdminCommission, AdminOrderDetail, AdminOrderRow, AdminStats,
   AdminTariffRate, AdminUser, AdminUserDetail,
-  BankTransferSettings, CommissionSummary, PaginatedResponse, PlatformSettings,
+  BankTransferSettings, CommissionSummary, MobileAppSettings, PaginatedResponse, PlatformSettings,
 } from "@/types/admin";
 
 export { ApiError };
@@ -170,7 +170,11 @@ export const getCommissionsSummary = (): Promise<CommissionSummary> =>
 export const getAdminSettings = (): Promise<PlatformSettings> =>
   req("/admin/settings");
 
-export const updateAdminSettings = (body: { commission_rate?: string; bank_transfer?: Partial<BankTransferSettings> }): Promise<PlatformSettings> =>
+export const updateAdminSettings = (body: {
+  commission_rate?: string;
+  bank_transfer?: Partial<BankTransferSettings>;
+  mobile_app?: MobileAppSettings;
+}): Promise<PlatformSettings> =>
   req("/admin/settings", { method: "PATCH", body: JSON.stringify(body) });
 
 // ── Payments (admin) ──────────────────────────────────────────────────────────

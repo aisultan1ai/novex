@@ -78,6 +78,10 @@ class User(Base, TimestampMixin):
         String(2), nullable=False, default="ru", server_default="ru"
     )
 
+    # Аккаунт удалён клиентом (DELETE /profile): личные данные обезличены,
+    # вход закрыт. Заказы остаются — их требует бухгалтерия и закон.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
     role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), nullable=False)
 
     role: Mapped[Role] = relationship(back_populates="users")

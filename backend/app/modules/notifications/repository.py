@@ -9,6 +9,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.core.i18n import Bi, resolve
+from app.modules.devices.push import queue_push
 from app.modules.notifications.models import Notification
 
 logger = logging.getLogger(__name__)
@@ -56,6 +57,9 @@ class NotificationsRepository:
         )
         db.add(n)
         db.flush()
+        # Push на телефон уйдёт после коммита этой транзакции (см. devices/push.py):
+        # если смена статуса откатится, клиент не получит push о том, чего не было.
+        queue_push(db, n.id)
         return n
 
     @staticmethod

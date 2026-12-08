@@ -42,6 +42,7 @@ from app.modules.batches.schemas import (
     BatchQuoteRow,
     BatchQuoteRowResult,
     BatchResponse,
+    BatchState,
 )
 from app.modules.notifications.service import quiet_order_notifications
 from app.modules.orders.models import OrderDraft
@@ -261,7 +262,7 @@ class BatchesService:
         ).all())
 
     @staticmethod
-    def state(orders: list[OrderDraft]) -> str:
+    def state(orders: list[OrderDraft]) -> BatchState:
         active = [o for o in orders if o.status != "cancelled"]
         if not active:
             return "cancelled"

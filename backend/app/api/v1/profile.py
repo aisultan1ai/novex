@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.dependencies import get_current_user_id
-from app.core.exceptions import NotFoundError, UnauthorizedError
+from app.core.exceptions import ConflictError, NotFoundError, UnauthorizedError
+from app.core.limiter import limiter
 from app.modules.identity.schemas import (
     ChangePasswordRequest,
+    DeleteAccountRequest,
     ProfileResponse,
     ProfileUpdateRequest,
 )
@@ -77,3 +79,32 @@ def change_password(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
         ) from exc
+
+
+@router.delete(
+    "",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Удалить аккаунт (подтверждение паролем)",
+    description=(
+        "Обезличивает личные данные, отменяет неоплаченные заказы и закрывает все сессии. "
+        "409 — есть заказы в работе или долг по договору (текст объясняет, что сделать). "
+        "400 — неверный пароль."
+    ),
+)
+@limiter.limit("5/minute")
+def delete_account(
+    request: Request,
+    payload: DeleteAccountRequest,
+    current_user_id: int = Depends(get_current_user_id),
+    db: Session = Depends(get_db),
+) -> Response:
+    try:
+        identity_service.delete_account(db, current_user_id, payload.password)
+    except UnauthorizedError as exc:
+        # 400, а не 401: иначе приложение решит, что сессия истекла.
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
