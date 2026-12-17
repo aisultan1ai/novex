@@ -8,6 +8,12 @@ import { fetchLegalDocument, formatLegalDate } from "@/lib/server/legal";
 
 type Props = { params: Promise<{ locale: string }> };
 
+// Текст берётся из БД при запросе. Без этого Next собирает страницу во время
+// `next build`, когда backend недоступен, и запекает 404: первый посетитель
+// после каждого деплоя видел «Страница не найдена». Ответ backend всё равно
+// кэшируется на 60 сек (revalidate в fetchLegalDocument).
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const doc = await fetchLegalDocument("terms", locale);

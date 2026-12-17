@@ -8,6 +8,9 @@ import { fetchLegalDocument, formatLegalDate } from "@/lib/server/legal";
 
 type Props = { params: Promise<{ locale: string }> };
 
+// См. terms/page.tsx: без этого при сборке запекается 404.
+export const dynamic = "force-dynamic";
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   const doc = await fetchLegalDocument("privacy", locale);
